@@ -307,8 +307,12 @@ kubectl -n paas rollout restart deployment/paas
 
 ```bash
 cd infra/terraform && eval "$(terraform output -raw k8s_env)"
-VARS='${DOMAIN} ${AWS_REGION} ${HOSTED_ZONE_ID} ${LETSENCRYPT_EMAIL} ${ACME_SERVER} ${PAAS_REGISTRY} ${CONTROL_PLANE_IMAGE} ${PAAS_DEPLOYER}'
-for f in ../k8s/*.yaml; do envsubst "$VARS" <"$f"; echo '---'; done | kubectl apply -f -
+VARS='${DOMAIN} ${AWS_REGION} ${HOSTED_ZONE_ID} ${LETSENCRYPT_EMAIL} ${ACME_SERVER} ${PAAS_REGISTRY} ${CONTROL_PLANE_IMAGE} ${PAAS_DEPLOYER} ${APEX_ISSUER} ${INGRESS_CERT_ISSUER}'
+for f in ../k8s/*.yaml; do
+  # DuckDNS'te wildcard sertifika yoktur (Terraform da bu dosyayı atlar)
+  if [ -n "$INGRESS_CERT_ISSUER" ] && [ "${f##*/}" = 41-tls-wildcard.yaml ]; then continue; fi
+  envsubst "$VARS" <"$f"; echo '---'
+done | kubectl apply -f -
 ```
 
 **7. GitHub App adresleri.** App'in *Homepage*, *Callback*, *Setup* ve *Webhook* URL'lerini `https://<domain>` ile
