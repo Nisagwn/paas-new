@@ -12,6 +12,11 @@
 # buckets: response time histogram bounds (seconds) for the p50/p95 latency
 # of the analytics API; Traefik's default (0.1,0.3,1.2,5.0) is too coarse.
 #
+# externalTrafficPolicy Local: with the default (Cluster) kube-proxy replaces
+# the client address with the node's, so rate limits and logs would see one
+# visitor. k3s's ServiceLB only keeps the address behind NAT (the Elastic IP)
+# while no node sets node-external-ip; bootstrap.sh does not.
+#
 # Apply on an existing cluster: kubectl apply -f infra/k8s/05-traefik-config.yaml
 # Check: kubectl -n kube-system get pods -l app.kubernetes.io/name=traefik
 #        (a new pod appears after the helm-install-traefik job finishes)
@@ -24,6 +29,9 @@ metadata:
     app.kubernetes.io/name: paas
 spec:
   valuesContent: |-
+    service:
+      spec:
+        externalTrafficPolicy: Local
     metrics:
       prometheus:
         entryPoint: metrics
