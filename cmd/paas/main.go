@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -26,6 +28,7 @@ import (
 	"github.com/nisagwn/paas/internal/github"
 	"github.com/nisagwn/paas/internal/registry"
 	"github.com/nisagwn/paas/internal/routing"
+	"github.com/nisagwn/paas/internal/secret"
 	"github.com/nisagwn/paas/internal/store"
 	"github.com/nisagwn/paas/internal/web"
 	"github.com/nisagwn/paas/internal/webhook"
@@ -408,6 +411,12 @@ func newPipeline(cfg config.Config, st *store.Store, repoTokens github.TokenSour
 		}
 		if repoTokens != nil {
 			b.GitTokens = repoTokens
+		}
+		if k := strings.TrimSpace(os.Getenv(secret.EnvKey)); k != "" {
+			// Unguessable build cache ids: a repository's Dockerfile could
+			// otherwise mount the cache of another project by its name.
+			sum := sha256.Sum256([]byte("paas build cache\n" + k))
+			b.CacheKey = sum[:]
 		}
 		if err := b.Check(); err != nil {
 			return nil, nil, err
