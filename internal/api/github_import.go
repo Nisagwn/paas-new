@@ -290,20 +290,35 @@ func (s *Server) importApp(w http.ResponseWriter, r *http.Request) {
 }
 
 // claimOwnInstallations links unclaimed installations on the caller's own
-// GitHub account to one of the caller's teams ("default" first), so a user
+// GitHub account to a team the caller alone stands for, so a user
 // who installs the App on their account sees the repositories right away,
 // without the setup URL round trip. Only the account owner can install an
 // App on a personal account, so the login match is the proof; installations
 // on organizations still go through the verified claim (web/github.go).
+//
+// The claim opens the account's private repositories to the whole team. It is
+// therefore automatic only for a team the caller owns and shares with nobody,
+// or the default team they own; with an invitation to someone else's team it
+// would hand that team the caller's repositories.
 func claimOwnInstallations(ctx context.Context, st *store.Store, p auth.Principal, teams []store.Team) error {
 	if p.UserID == 0 || p.Login == "" {
 		return nil
 	}
 	var team *store.Team
 	for i, t := range teams {
-		if store.RoleAllows(t.Role, store.RoleMember) && (team == nil || t.Slug == "default") {
-			team = &teams[i]
+		if t.Role != store.RoleOwner || team != nil && t.Slug != "default" {
+			continue
 		}
+		if t.Slug != "default" {
+			members, err := st.TeamMembers(ctx, t.ID)
+			if err != nil {
+				return err
+			}
+			if len(members) != 1 {
+				continue
+			}
+		}
+		team = &teams[i]
 	}
 	if team == nil {
 		return nil
