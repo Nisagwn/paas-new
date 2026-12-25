@@ -449,6 +449,9 @@ func newPipeline(cfg config.Config, st *store.Store, repoTokens github.TokenSour
 		if err := d.Check(); err != nil {
 			return nil, nil, err
 		}
+		if d.Logs, err = deploy.NewStreamClient(cfg.Kubeconfig); err != nil {
+			return nil, nil, err
+		}
 		if d.Certificates, err = deploy.NewDynamicClient(cfg.Kubeconfig); err != nil {
 			return nil, nil, err
 		}

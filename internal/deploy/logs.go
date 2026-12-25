@@ -9,6 +9,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	k8slabels "k8s.io/apimachinery/pkg/labels"
+	"k8s.io/client-go/kubernetes"
 
 	"github.com/nisagwn/paas/internal/naming"
 	"github.com/nisagwn/paas/internal/store"
@@ -47,7 +48,7 @@ func (k *Kubernetes) RuntimeLogs(ctx context.Context, d store.Deployment, follow
 	if tail > 0 {
 		opts.TailLines = ptr(tail)
 	}
-	rc, err := k.client.CoreV1().Pods(ns).GetLogs(pod, opts).Stream(ctx)
+	rc, err := k.logClient().CoreV1().Pods(ns).GetLogs(pod, opts).Stream(ctx)
 	if err != nil {
 		return fmt.Errorf("logs of pod %s/%s: %w", ns, pod, err)
 	}
@@ -56,6 +57,14 @@ func (k *Kubernetes) RuntimeLogs(ctx context.Context, d store.Deployment, follow
 		return fmt.Errorf("logs of pod %s/%s: %w", ns, pod, err)
 	}
 	return nil
+}
+
+// logClient is Logs, or the ordinary client without one.
+func (k *Kubernetes) logClient() kubernetes.Interface {
+	if k.Logs != nil {
+		return k.Logs
+	}
+	return k.client
 }
 
 // newestPod picks the pod to read: during a restart the replacement pod is

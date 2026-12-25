@@ -597,7 +597,7 @@ func (k *Kubernetes) podLogs(ctx context.Context, ns, what string, sel map[strin
 	if tail > 0 {
 		opts.TailLines = ptr(tail)
 	}
-	rc, err := k.client.CoreV1().Pods(ns).GetLogs(pod, opts).Stream(ctx)
+	rc, err := k.logClient().CoreV1().Pods(ns).GetLogs(pod, opts).Stream(ctx)
 	if err != nil {
 		return fmt.Errorf("logs of pod %s/%s: %w", ns, pod, err)
 	}

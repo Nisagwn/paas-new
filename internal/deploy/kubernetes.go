@@ -136,6 +136,10 @@ type Kubernetes struct {
 	cfg    Config
 	q      quantities
 
+	// Logs streams container logs (NewStreamClient); nil uses client, whose
+	// per-request timeout also ends a followed log.
+	Logs kubernetes.Interface
+
 	// Certificates reads cert-manager Certificates of custom domains
 	// (optional; see DomainCertificate).
 	Certificates dynamic.Interface
@@ -221,6 +225,20 @@ func NewClient(kubeconfig string) (kubernetes.Interface, error) {
 	return kubernetes.NewForConfig(cfg)
 }
 
+// NewStreamClient is NewClient without the per-request timeout: a followed
+// log stays open as long as the reader does (its context ends it).
+func NewStreamClient(kubeconfig string) (kubernetes.Interface, error) {
+	cfg, err := restConfig(kubeconfig)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Timeout = 0
+	return kubernetes.NewForConfig(cfg)
+}
+
+// requestTimeout bounds one API request; rollouts are bounded separately.
+var requestTimeout = 30 * time.Second
+
 func restConfig(kubeconfig string) (*rest.Config, error) {
 	cfg, err := rest.InClusterConfig()
 	if err != nil || kubeconfig != "" {
@@ -231,7 +249,7 @@ func restConfig(kubeconfig string) (*rest.Config, error) {
 			return nil, fmt.Errorf("deploy: kubernetes config: %w", err)
 		}
 	}
-	cfg.Timeout = 30 * time.Second // per request; rollouts are bounded separately
+	cfg.Timeout = requestTimeout
 	return cfg, nil
 }
 
