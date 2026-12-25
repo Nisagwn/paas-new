@@ -160,7 +160,7 @@ Görüntülenen her değer bunlardan geçmeli — Figma'daki örnek metni kopyal
 
 | Fonksiyon | Çıktı |
 |---|---|
-| `status`, `role`, `kind`, `target`, `origin`, `health`, `envtarget` | İngilizce kimlik → Türkçe etiket (`tr.go`) |
+| `status`, `role`, `target`, `origin`, `health`, `envtarget` | İngilizce kimlik → Türkçe etiket (`tr.go`) |
 | `tr` | Diğer paketlerden gelen İngilizce mesajı Türkçeleştirir |
 | `ago`, `time`, `duration` | Göreli zaman, `02.01.2006 15:04:05 UTC`, süre |
 | `num`, `pct`, `ms`, `bytes`, `cpu` | Türk biçimi: `12.345`, `%1,5`, `1,5 sn`, `120 MiB`, `1,5 çekirdek` (`format.go`) |
@@ -168,7 +168,6 @@ Görüntülenen her değer bunlardan geçmeli — Figma'daki örnek metni kopyal
 | `when` | `<time datetime title="tam zaman" data-ago>2 sa önce</time>`; `time.Time` ya da `*time.Time` alır (nil → `—`). Metin sayfada kendiliğinden güncellenir. Göreli zaman gösterirken `ago` yerine bunu kullan |
 | `crumbs` | `{{crumbs "Ekip" "/teams/web" "blog" "/apps/blog" "Deploy #12"}}` → `nav.crumbs`; son etiket (href'siz) geçerli sayfadır. Tüm şablon setlerinde (htmx parçaları dahil) çalışır |
 | `copy` | `{{copy .URL}}` ya da `{{copy .URL "Adresi kopyala"}}` → ikonlu `button.copy.icon` |
-| `framework` | Framework kimliği → görünen ad (`nextjs` → `Next.js`) |
 | `teamtabs` | `{{teamtabs .Slug "general"\|"notifications"\|"usage"}}` → ekip sayfası sekmeleri (Genel, Bildirimler, Plan ve kullanım) |
 | `join`, `add1`, `initialOf`, `trimScheme` | `strings.Join`; sayaç +1; baş harf; `https://` olmadan adres |
 
@@ -226,6 +225,8 @@ Görüntülenen her değer bunlardan geçmeli — Figma'daki örnek metni kopyal
   - `data-filter="#liste"` → `#liste` içindeki `[data-filter-text]` öğelerini canlı filtreler; boş kalan `[data-filter-group]` gizlenir; hiç sonuç yoksa `#liste-empty` görünür. Aynı form `GET ?q=` ile sunucuda da filtrelemeli.
   - `data-mirror="#hedef"` (+ `data-mirror-empty`) → input değerini hedef metne yansıtır (ör. proje adı → önizlenen adres).
   - `data-back` → tarayıcı geçmişinde geri gider (geçmiş yoksa `/`).
+  - `data-poll-hold` → `hx-trigger="every …"` ile yenilenen öğede, içindeki bir `<details>` açıkken ya da bir alan odaktayken o turu atlar.
+  - `<form data-autosubmit>` → bir seçim değişince formu gönderir (liste filtreleri).
   - `time[data-ago]` → 30 sn'de bir göreli metni yeniler.
   - Her `method="post"` form gönderilince butonları devre dışı kalır, basılan butonun sonuna `…` eklenir, form `aria-busy="true"` olur (htmx formlarında istek bitince geri açılır). İstemiyorsan forma `data-no-busy` ekle.
 - Ekip seçici seçimi `?team=<slug>` ile ana sayfada yapılır ve `paas_team` çerezinde saklanır; `page.Nav.Team` seçili ekiptir (nil: tüm ekipler).
