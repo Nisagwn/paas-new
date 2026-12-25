@@ -50,8 +50,9 @@ func TestAppDeletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.AppendLog(ctx, ready.ID, "built")
-	running, _, _ := st.EnqueueDeployment(ctx, app.ID, sha(2), "feature", "two")
-	if _, err := st.ClaimNext(ctx); err != nil { // claims "running" (the oldest queued)
+	st.EnqueueDeployment(ctx, app.ID, sha(2), "feature", "two")
+	running, err := st.ClaimNext(ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
 	queued, _, _ := st.EnqueueDeployment(ctx, app.ID, sha(3), "feature", "three")
@@ -140,7 +141,7 @@ func TestAppDeletion(t *testing.T) {
 	if err := st.DeleteAppRows(ctx, del); !errors.Is(err, store.ErrDeploymentsRunning) {
 		t.Fatalf("rows with a running deployment: %v", err)
 	}
-	if err := st.MarkFailed(ctx, running.ID, "context canceled"); err != nil {
+	if err := st.MarkFailed(ctx, running, "context canceled"); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.DeleteAppRows(ctx, del); err != nil {

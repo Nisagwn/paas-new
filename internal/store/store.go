@@ -462,27 +462,42 @@ func (s *Store) ClaimNext(ctx context.Context) (Deployment, error) {
 	return s.ClaimNextFor(ctx, ClaimCaps{})
 }
 
-func (s *Store) SetStatus(ctx context.Context, id int64, status string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE deployments SET status = $2 WHERE id = $1`, id, status)
+// ErrLeaseLost: the deployment is no longer run by this attempt. It was
+// recovered after missed heartbeats, and another attempt or its outcome is
+// recorded; the late one must not overwrite that.
+var ErrLeaseLost = errors.New("deployment attempt is no longer current")
+
+// ownedBy is the condition that row d still runs as attempt $2 of id $1. A
+// deployment nobody claimed (attempt 0) has no lease to lose.
+const ownedBy = `id = $1 AND attempts = $2 AND (attempts = 0 OR status IN ('building', 'deploying'))`
+
+func leased(res sql.Result, err error) error {
+	if err = affected(res, err); errors.Is(err, ErrNotFound) {
+		return ErrLeaseLost
+	}
 	return err
 }
 
-func (s *Store) SetImage(ctx context.Context, id int64, image string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE deployments SET image = $2 WHERE id = $1`, id, image)
-	return err
+// SetStatus, SetImage and MarkFailed record the progress of d's attempt;
+// ErrLeaseLost when it is not the current one.
+func (s *Store) SetStatus(ctx context.Context, d Deployment, status string) error {
+	return leased(s.db.ExecContext(ctx, `UPDATE deployments SET status = $3 WHERE `+ownedBy, d.ID, d.Attempts, status))
+}
+
+func (s *Store) SetImage(ctx context.Context, d Deployment, image string) error {
+	return leased(s.db.ExecContext(ctx, `UPDATE deployments SET image = $3 WHERE `+ownedBy, d.ID, d.Attempts, image))
 }
 
 // MarkFailed records a failed run. A deployment whose cancellation was
 // requested ends as canceled instead: the failure is then most likely the
 // cancellation itself.
-func (s *Store) MarkFailed(ctx context.Context, id int64, reason string) error {
-	_, err := s.db.ExecContext(ctx, `
+func (s *Store) MarkFailed(ctx context.Context, d Deployment, reason string) error {
+	return leased(s.db.ExecContext(ctx, `
 		UPDATE deployments SET
 			status = CASE WHEN cancel_requested_at IS NULL THEN 'failed' ELSE 'canceled' END,
-			error = CASE WHEN cancel_requested_at IS NULL THEN $2 ELSE '`+CanceledReason+`' END,
+			error = CASE WHEN cancel_requested_at IS NULL THEN $3 ELSE '`+CanceledReason+`' END,
 			finished_at = now()
-		WHERE id = $1`, id, reason)
-	return err
+		WHERE `+ownedBy, d.ID, d.Attempts, reason))
 }
 
 // AliasSpec describes an alias that should point at a deployment.
@@ -522,7 +537,9 @@ func (s *Store) MarkReadyWithRollout(ctx context.Context, d Deployment, aliases 
 				WHEN cancel_requested_at IS NOT NULL THEN 'canceled' ELSE 'ready' END,
 			error = CASE WHEN retired_at IS NULL AND cancel_requested_at IS NOT NULL THEN '`+CanceledReason+`' ELSE '' END,
 			finished_at = now()
-		WHERE id = $1 RETURNING status`, d.ID).Scan(&status); err != nil {
+		WHERE `+ownedBy+` RETURNING status`, d.ID, d.Attempts).Scan(&status); errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrLeaseLost
+	} else if err != nil {
 		return nil, err
 	}
 	if status == StatusRetired || status == StatusCanceled {

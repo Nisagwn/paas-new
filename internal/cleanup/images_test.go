@@ -79,7 +79,7 @@ func TestCollectImages(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := st.SetImage(ctx, d.ID, image); err != nil {
+		if err := st.SetImage(ctx, d, image); err != nil {
 			t.Fatal(err)
 		}
 		if err := st.MarkReady(ctx, d, []store.AliasSpec{prod}); err != nil {
@@ -97,8 +97,8 @@ func TestCollectImages(t *testing.T) {
 	m5 := ready(5, repo+":"+sha(5)+"-5@"+digest(5))
 	// A deployment that failed after its push; no digest was recorded.
 	failed, _, _ := st.EnqueueDeployment(ctx, app.ID, sha(6), "feature", "")
-	st.SetImage(ctx, failed.ID, repo+":"+sha(6)+"-6")
-	st.MarkFailed(ctx, failed.ID, "CrashLoopBackOff")
+	st.SetImage(ctx, failed, repo+":"+sha(6)+"-6")
+	st.MarkFailed(ctx, failed, "CrashLoopBackOff")
 
 	images := &fakeImages{host: "localhost:5000", tags: map[string]string{"blog:" + sha(6) + "-6": digest(6)},
 		fail: errors.New("registry unavailable")}

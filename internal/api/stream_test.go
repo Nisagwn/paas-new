@@ -154,7 +154,8 @@ func TestStreamLogsLive(t *testing.T) {
 	d := e.deployment(t)
 	e.st.AppendLog(ctx, d.ID, "line one")
 	e.st.AppendLog(ctx, d.ID, "line two")
-	if _, err := e.st.ClaimNext(ctx); err != nil {
+	d, err := e.st.ClaimNext(ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -180,12 +181,12 @@ func TestStreamLogsLive(t *testing.T) {
 	if ev := next(t, events); ev.data != "live\nmulti-line" {
 		t.Fatalf("live event = %+v", ev)
 	}
-	e.st.SetStatus(ctx, d.ID, store.StatusDeploying)
+	e.st.SetStatus(ctx, d, store.StatusDeploying)
 	if ev := next(t, events); ev.event != "status" || !strings.Contains(ev.data, `"deploying"`) {
 		t.Fatalf("status event = %+v", ev)
 	}
 
-	e.st.MarkFailed(ctx, d.ID, "boom")
+	e.st.MarkFailed(ctx, d, "boom")
 	e.st.AppendLog(ctx, d.ID, "ERROR: boom") // written right after the status, still delivered
 	if ev := next(t, events); ev.data != "ERROR: boom" {
 		t.Fatalf("late line = %+v", ev)

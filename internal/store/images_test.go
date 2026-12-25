@@ -31,7 +31,7 @@ func TestReleaseImage(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := st.SetImage(ctx, d.ID, image); err != nil {
+		if err := st.SetImage(ctx, d, image); err != nil {
 			t.Fatal(err)
 		}
 		if err := st.MarkReady(ctx, d, nil); err != nil {
@@ -87,7 +87,7 @@ func TestReleaseImage(t *testing.T) {
 	if claimed.ID != d2.ID {
 		t.Fatalf("claimed %d, want %d", claimed.ID, d2.ID)
 	}
-	st.MarkFailed(ctx, d2.ID, "boom")
+	st.MarkFailed(ctx, claimed, "boom")
 	if release(d1, a) {
 		t.Fatal("ready d3 still references the digest")
 	}

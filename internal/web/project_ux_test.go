@@ -24,13 +24,13 @@ func (f *f20) failed(n int, branch, msg, reason string, logs ...string) store.De
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	if _, err := f.st.ClaimNext(ctx); err != nil {
+	if d, err = f.st.ClaimNext(ctx); err != nil {
 		f.t.Fatal(err)
 	}
 	for _, l := range logs {
 		f.st.AppendLog(ctx, d.ID, l)
 	}
-	if err := f.st.MarkFailed(ctx, d.ID, reason); err != nil {
+	if err := f.st.MarkFailed(ctx, d, reason); err != nil {
 		f.t.Fatal(err)
 	}
 	d, _ = f.st.GetDeployment(ctx, d.ID)
@@ -44,7 +44,7 @@ func (f *f20) ready(n int, branch, msg string, aliases ...store.AliasSpec) store
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	f.st.SetImage(ctx, d.ID, fmt.Sprintf("registry.test/blog@sha256:%d", n))
+	f.st.SetImage(ctx, d, fmt.Sprintf("registry.test/blog@sha256:%d", n))
 	if err := f.st.MarkReady(ctx, d, aliases); err != nil {
 		f.t.Fatal(err)
 	}

@@ -137,7 +137,7 @@ func TestWorkerFairQueue(t *testing.T) {
 	a, _ := st.CreateAppInTeam(ctx, busy.ID, "app-a", "o/app-a", "main")
 	b, _ := st.CreateAppInTeam(ctx, calm.ID, "app-b", "o/app-b", "main")
 	running, _, _ := st.EnqueueDeployment(ctx, a.ID, strings.Repeat("1", 40), "main", "")
-	st.SetStatus(ctx, running.ID, store.StatusBuilding) // another worker builds it
+	st.SetStatus(ctx, running, store.StatusBuilding) // another worker builds it
 	waiting, _, _ := st.EnqueueDeployment(ctx, a.ID, strings.Repeat("2", 40), "main", "")
 	other, _, _ := st.EnqueueDeployment(ctx, b.ID, strings.Repeat("3", 40), "main", "")
 

@@ -128,11 +128,11 @@ func TestDeployControls(t *testing.T) {
 	st := f.st
 	prod := []store.AliasSpec{{Hostname: "blog.paas.test", Kind: store.AliasProduction, Branch: "main"}}
 	d1, _, _ := st.EnqueueDeployment(ctx, f.app.ID, sha(1), "main", "first")
-	st.SetImage(ctx, d1.ID, "registry.test/blog@sha256:aaa")
+	st.SetImage(ctx, d1, "registry.test/blog@sha256:aaa")
 	st.SetFramework(ctx, d1.ID, "Next.js")
 	st.MarkReady(ctx, d1, prod)
 	d2, _, _ := st.EnqueueDeployment(ctx, f.app.ID, sha(2), "feature", "preview work")
-	st.SetImage(ctx, d2.ID, "registry.test/blog@sha256:bbb")
+	st.SetImage(ctx, d2, "registry.test/blog@sha256:bbb")
 	st.MarkReady(ctx, d2, []store.AliasSpec{{Hostname: "feature-blog.paas.test", Kind: store.AliasPreview, Branch: "feature"}})
 	d3, _, _ := st.EnqueueDeployment(ctx, f.app.ID, sha(3), "main", "queued one")
 
@@ -214,7 +214,7 @@ func TestDeployControls(t *testing.T) {
 	if code, body, _ := post("/apps/blog/cancel", d3); code != http.StatusConflict || !strings.Contains(body, "Deploy zaten bitti (İptal edildi)") {
 		t.Errorf("cancel twice: %d", code)
 	}
-	st.SetStatus(ctx, p.ID, store.StatusBuilding)
+	st.SetStatus(ctx, p, store.StatusBuilding)
 	if code, _, h := post("/apps/blog/cancel", p); code != http.StatusSeeOther || h.Get("Location") != tab+"?ok=cancel" {
 		t.Fatalf("cancel running: %d %s", code, h.Get("Location"))
 	}

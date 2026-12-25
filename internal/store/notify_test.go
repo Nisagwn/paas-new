@@ -78,7 +78,7 @@ func TestHubNotifications(t *testing.T) {
 	}
 	waitWake(t, c1, "AppendLog")
 
-	if err := st.SetStatus(ctx, d1.ID, store.StatusDeploying); err != nil {
+	if err := st.SetStatus(ctx, d1, store.StatusDeploying); err != nil {
 		t.Fatal(err)
 	}
 	waitWake(t, c1, "SetStatus")
@@ -89,7 +89,7 @@ func TestHubNotifications(t *testing.T) {
 	}
 
 	// Setting the same status again is not a change: no notification.
-	if err := st.SetStatus(ctx, d1.ID, store.StatusDeploying); err != nil {
+	if err := st.SetStatus(ctx, d1, store.StatusDeploying); err != nil {
 		t.Fatal(err)
 	}
 	select {

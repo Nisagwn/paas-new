@@ -78,7 +78,7 @@ func TestTeamUsage(t *testing.T) {
 	if n, _ := st.BuildSeconds(ctx, d1.ID); n != 120 {
 		t.Fatalf("build seconds %d", n)
 	}
-	st.SetStatus(ctx, d2.ID, store.StatusBuilding)
+	st.SetStatus(ctx, d2, store.StatusBuilding)
 
 	now := time.Now().UTC()
 	month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
@@ -159,7 +159,10 @@ func TestClaimNextForFairness(t *testing.T) {
 		t.Fatalf("third claim %d, want none", got)
 	}
 	// A finished build frees the slot.
-	st.MarkFailed(ctx, a1.ID, "x")
+	a1, _ = st.GetDeployment(ctx, a1.ID)
+	if err := st.MarkFailed(ctx, a1, "x"); err != nil {
+		t.Fatal(err)
+	}
 	if got := claim(); got != a2.ID {
 		t.Fatalf("after a1 finished: %d, want a2 %d", got, a2.ID)
 	}
@@ -190,7 +193,7 @@ func TestSuspension(t *testing.T) {
 	team, _ := st.CreateTeam(ctx, "web", "Web", 0)
 	app, _ := st.CreateAppInTeam(ctx, team.ID, "blog", "o/blog", "main")
 	d, _, _ := st.EnqueueDeployment(ctx, app.ID, planSHA(1), "main", "")
-	st.SetStatus(ctx, d.ID, store.StatusBuilding)
+	st.SetStatus(ctx, d, store.StatusBuilding)
 	n, err := st.SuspendTeam(ctx, team.ID, "spam")
 	if err != nil || n != 1 {
 		t.Fatalf("suspend: %d %v", n, err)

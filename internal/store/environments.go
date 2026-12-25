@@ -428,7 +428,7 @@ func (s *Store) Beat(ctx context.Context, id int64, attempt int) (HeartbeatState
 	var st HeartbeatState
 	err := s.db.QueryRowContext(ctx, `
 		UPDATE deployments SET heartbeat_at = now()
-		WHERE id = $1 AND attempts = $2 AND status <> 'queued'
+		WHERE id = $1 AND attempts = $2 AND status IN ('building', 'deploying')
 		RETURNING cancel_requested_at IS NOT NULL`, id, attempt).Scan(&st.CancelRequested)
 	if errors.Is(err, sql.ErrNoRows) {
 		return st, nil

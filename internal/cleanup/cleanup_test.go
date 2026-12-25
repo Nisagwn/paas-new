@@ -69,7 +69,7 @@ func TestCollectApp(t *testing.T) {
 	f1, f2 := ready(5, "feature", preview), ready(6, "feature", preview)
 	// A failed deployment may have left objects in the cluster.
 	failed, _, _ := st.EnqueueDeployment(ctx, app.ID, sha(7), "main", "")
-	st.MarkFailed(ctx, failed.ID, "CrashLoopBackOff")
+	st.MarkFailed(ctx, failed, "CrashLoopBackOff")
 
 	// Generous margins: finished_at and the TTL check use the database clock,
 	// which inside Docker Desktop can be adjusted by a few milliseconds.

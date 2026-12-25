@@ -205,7 +205,7 @@ func (w *Worker) ProcessOne(ctx context.Context) (bool, error) {
 	stopHeartbeat := w.startHeartbeat(runCtx, d, cancelLease)
 	err = w.run(runCtx, d)
 	stopHeartbeat()
-	if err != nil && errors.Is(context.Cause(runCtx), errLeaseLost) {
+	if err != nil && (errors.Is(context.Cause(runCtx), errLeaseLost) || errors.Is(err, store.ErrLeaseLost)) {
 		// Another attempt owns the deployment now; it records the outcome.
 		w.Log.Warn("deployment taken over", "deployment", d.ID, "app", d.AppName, "err", err)
 		return true, nil
@@ -216,7 +216,7 @@ func (w *Worker) ProcessOne(ctx context.Context) (bool, error) {
 		w.Log.Info("deployment canceled", "deployment", d.ID, "app", d.AppName)
 		w.logLine(failCtx, d.ID, "==> canceled by a user")
 		// MarkFailed records canceled: cancel_requested_at is set.
-		mErr := w.Store.MarkFailed(failCtx, d.ID, store.CanceledReason)
+		mErr := w.Store.MarkFailed(failCtx, d, store.CanceledReason)
 		res := w.result(ctx, d, store.StatusCanceled)
 		res.Error = store.CanceledReason
 		w.notify(ctx, d, func(nctx context.Context) error { return w.Notifier.DeploymentFinished(nctx, d, res) })
@@ -229,7 +229,11 @@ func (w *Worker) ProcessOne(ctx context.Context) (bool, error) {
 		defer cancelFail()
 		w.Log.Warn("deployment failed", "deployment", d.ID, "app", d.AppName, "err", err)
 		w.logLine(failCtx, d.ID, "ERROR: %v", err)
-		mErr := w.Store.MarkFailed(failCtx, d.ID, err.Error())
+		mErr := w.Store.MarkFailed(failCtx, d, err.Error())
+		if errors.Is(mErr, store.ErrLeaseLost) {
+			w.Log.Warn("deployment taken over", "deployment", d.ID, "app", d.AppName)
+			return true, nil // another attempt records the outcome
+		}
 		res := w.result(ctx, d, store.StatusFailed)
 		res.Error = err.Error()
 		w.notify(ctx, d, func(nctx context.Context) error { return w.Notifier.DeploymentFinished(nctx, d, res) })
@@ -318,7 +322,7 @@ func (w *Worker) run(ctx context.Context, d store.Deployment) error {
 			}
 		}
 		image = built.Image
-		if err := w.Store.SetImage(ctx, d.ID, image); err != nil {
+		if err := w.Store.SetImage(ctx, d, image); err != nil {
 			return err
 		}
 		if built.Framework != "" {
@@ -339,7 +343,7 @@ func (w *Worker) run(ctx context.Context, d store.Deployment) error {
 			return err
 		}
 	}
-	if err := w.Store.SetStatus(ctx, d.ID, store.StatusDeploying); err != nil {
+	if err := w.Store.SetStatus(ctx, d, store.StatusDeploying); err != nil {
 		return err
 	}
 	if err := w.Pipeline.Deploy(ctx, d, image, log); err != nil {

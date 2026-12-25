@@ -41,7 +41,7 @@ func TestProcessesRoundTripAndCopy(t *testing.T) {
 	}
 
 	// A redeploy reusing the image gets the image's processes.
-	if err := st.SetImage(ctx, d.ID, "img@sha256:1"); err != nil {
+	if err := st.SetImage(ctx, d, "img@sha256:1"); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.MarkReady(ctx, d, nil); err != nil {

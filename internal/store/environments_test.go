@@ -221,7 +221,7 @@ func TestCopyDeployment(t *testing.T) {
 		t.Fatalf("copy of a queued deployment: %v", err)
 	}
 	src, _ = st.ClaimNext(ctx)
-	st.SetImage(ctx, src.ID, "reg/blog@sha256:1")
+	st.SetImage(ctx, src, "reg/blog@sha256:1")
 	if err := st.MarkReady(ctx, src, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +285,7 @@ func TestCancelDeployment(t *testing.T) {
 		t.Fatalf("beat after cancel: %+v", hb)
 	}
 	// The worker's failure record becomes canceled.
-	st.MarkFailed(ctx, b.ID, "context canceled")
+	st.MarkFailed(ctx, b, "context canceled")
 	if got, _ := st.GetDeployment(ctx, b.ID); got.Status != store.StatusCanceled || got.Error != store.CanceledReason {
 		t.Fatalf("after the worker stopped: %+v", got)
 	}
@@ -296,7 +296,7 @@ func TestCancelDeployment(t *testing.T) {
 	// Deploying, and the run reaches MarkReady anyway: no aliases.
 	d, _, _ := st.EnqueueDeployment(ctx, app.ID, strings.Repeat("3", 40), "main", "")
 	d, _ = st.ClaimNext(ctx)
-	st.SetStatus(ctx, d.ID, store.StatusDeploying)
+	st.SetStatus(ctx, d, store.StatusDeploying)
 	if got, err := st.CancelDeployment(ctx, d.ID); err != nil || got.Status != store.StatusDeploying {
 		t.Fatalf("cancel deploying: %+v %v", got, err)
 	}
