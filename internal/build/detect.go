@@ -189,7 +189,8 @@ func shellCmd(command string) string {
 // ---- static ----
 
 // nginx-unprivileged runs as non-root and listens on 8080 out of the box.
-const nginxImage = "nginxinc/nginx-unprivileged:1.27-alpine"
+// 1.30 is the stable branch; its images moved from nginxinc/ to nginx/ at 1.30.6.
+const nginxImage = "nginx/nginx-unprivileged:1.30-alpine"
 
 // detectStatic serves the output directory setting, the root or public/.
 func detectStatic(dir string, o Options) (Plan, error) {
