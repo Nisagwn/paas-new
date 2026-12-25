@@ -136,11 +136,6 @@ func kindIcon(kind string) string {
 	return "•"
 }
 
-type eventOption struct {
-	Type, Label string
-	Default     bool
-}
-
 // notifyForm is the create form as submitted (re-rendered on errors).
 type notifyForm struct {
 	Name, Kind, URL, Recipients string
@@ -205,10 +200,6 @@ func (s *Server) renderNotifications(w http.ResponseWriter, r *http.Request, t s
 	for _, e := range notify.DefaultEvents {
 		def[e] = true
 	}
-	var events []eventOption
-	for _, e := range notify.EventTypes {
-		events = append(events, eventOption{Type: e, Label: notify.EventLabels[e], Default: def[e]})
-	}
 	if form == nil {
 		form = &notifyForm{Kind: store.ChannelSlack, Events: def, Apps: map[string]bool{}}
 	}
@@ -223,14 +214,13 @@ func (s *Server) renderNotifications(w http.ResponseWriter, r *http.Request, t s
 	}
 	formEvents := form.Events
 	s.render(w, r, status, "notifications", t.Name+" · Bildirimler", map[string]any{
-		"Team": t, "CanEdit": store.RoleAllows(t.Role, store.RoleMember), "Channels": rows, "Events": events,
+		"Team": t, "CanEdit": store.RoleAllows(t.Role, store.RoleMember), "Channels": rows,
 		"Apps": apps, "SMTP": s.notifications().SMTPConfigured, "Form": form,
-		"Kinds":      []string{store.ChannelSlack, store.ChannelDiscord, store.ChannelWebhook, store.ChannelEmail},
 		"KindCards":  channelKinds,
 		"FormEvents": eventChoices(func(e string) bool { return formEvents[e] }),
 		"PrefEvents": eventChoices(func(e string) bool { return !muted[e] }),
 		"Created":    createdName, "Secret": secret,
-		"Prefs": prefs, "Muted": muted, "HasUser": me(r).UserID != 0,
+		"Prefs": prefs, "HasUser": me(r).UserID != 0,
 	}, errMsg)
 }
 
@@ -266,6 +256,9 @@ func channelRequest(r *http.Request, update bool) notify.ChannelRequest {
 	}
 	if !update {
 		req.Kind = r.PostFormValue("kind")
+		if req.Kind == store.ChannelEmail {
+			req.URL = "" // the hidden field of another kind
+		}
 	} else {
 		enabled := r.PostFormValue("enabled") != ""
 		req.Enabled = &enabled

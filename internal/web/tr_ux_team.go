@@ -56,23 +56,19 @@ var planDescriptions = map[string]string{
 
 // channelKinds are the "Kanal ekle" choices with where to get each URL.
 type channelKind struct {
-	Kind, Label, Icon, Lead, Help, Placeholder string
-	URL                                        bool
+	Kind, Label, Icon, Lead, Help string
 }
 
 var channelKinds = []channelKind{
-	{Kind: store.ChannelSlack, Label: "Slack", Icon: "#", URL: true,
-		Lead:        "Bir Slack kanalına mesaj.",
-		Help:        "Slack'te Uygulamalar → Incoming Webhooks → Slack'e ekle adımlarıyla bir kanal seç ve Webhook URL'sini kopyala.",
-		Placeholder: "https://hooks.slack.com/services/…"},
-	{Kind: store.ChannelDiscord, Label: "Discord", Icon: "◆", URL: true,
-		Lead:        "Bir Discord kanalına mesaj.",
-		Help:        "Discord'da kanal ayarları → Entegrasyonlar → Webhook'lar → Yeni Webhook → Webhook URL'sini Kopyala.",
-		Placeholder: "https://discord.com/api/webhooks/…"},
-	{Kind: store.ChannelWebhook, Label: "Webhook", Icon: "↗", URL: true,
-		Lead:        "Kendi sunucuna imzalı JSON.",
-		Help:        "Her olay bu HTTPS adresine POST edilir. İstekler X-Paas-Signature başlığıyla imzalanır; imza anahtarı kanal oluşturulunca bir kez gösterilir.",
-		Placeholder: "https://ornek.com/paas-webhook"},
+	{Kind: store.ChannelSlack, Label: "Slack", Icon: "#",
+		Lead: "Bir Slack kanalına mesaj.",
+		Help: "Slack'te Uygulamalar → Incoming Webhooks → Slack'e ekle adımlarıyla bir kanal seç ve Webhook URL'sini kopyala."},
+	{Kind: store.ChannelDiscord, Label: "Discord", Icon: "◆",
+		Lead: "Bir Discord kanalına mesaj.",
+		Help: "Discord'da kanal ayarları → Entegrasyonlar → Webhook'lar → Yeni Webhook → Webhook URL'sini Kopyala."},
+	{Kind: store.ChannelWebhook, Label: "Webhook", Icon: "↗",
+		Lead: "Kendi sunucuna imzalı JSON.",
+		Help: "Her olay bu HTTPS adresine POST edilir. İstekler X-Paas-Signature başlığıyla imzalanır; imza anahtarı kanal oluşturulunca bir kez gösterilir."},
 	{Kind: store.ChannelEmail, Label: "E-posta", Icon: "✉",
 		Lead: "Seçtiğin adreslere e-posta.",
 		Help: "Adresleri virgülle ayır. İstersen e-posta adresini tercihlerine kaydetmiş ekip üyelerine de gönderebilirsin."},

@@ -194,14 +194,16 @@ label.ev .d { display: block; font-size: 12px; color: var(--muted); }
 
     <p class="form-sec" style="margin-top:0">2. Bağlantı bilgileri</p>
     {{range .Data.KindCards}}
-    <div class="kind-help" data-kind="{{.Kind}}"><strong>{{.Label}}:</strong> {{.Help}}{{if and (eq .Kind "email") (not $.Data.SMTP)}} <br><strong>Dikkat:</strong> Bu sunucuda SMTP ayarlı değil (<code>PAAS_SMTP_HOST</code>, <code>PAAS_SMTP_FROM</code>); kanal kaydedilir ama e-posta gönderilmez.{{end}}</div>
+    <div class="kind-help" data-kind="{{.Kind}}"><strong>{{.Label}}:</strong> {{.Help}}{{if and (eq .Kind "email") (not $.Data.SMTP)}} <br><strong>Dikkat:</strong> Bu sunucuda SMTP ayarlı değil (<code>PAAS_SMTP_HOST</code>, <code>PAAS_SMTP_FROM</code>); SMTP ayarlanana kadar e-posta kanalı kaydedilemez.{{end}}</div>
     {{end}}
     <div class="row">
       <div><label for="new-name">Kanal adı</label><input id="new-name" name="name" value="{{$f.Name}}" placeholder="ör. #deploys" required maxlength="100"></div>
     </div>
+    {{/* Not type="url": the browser would refuse to submit a half-typed URL
+         that the e-mail choice hides. The server checks it. */}}
     <div class="kind-field" data-kind="slack discord webhook" style="margin-top:12px">
       <label for="new-url">Webhook URL'si</label>
-      <input id="new-url" class="mono" name="url" type="url" value="{{$f.URL}}" placeholder="https://…" autocomplete="off" aria-describedby="url-hint">
+      <input id="new-url" class="mono" name="url" type="text" inputmode="url" value="{{$f.URL}}" placeholder="https://…" autocomplete="off" aria-describedby="url-hint">
       <p class="muted small" id="url-hint" style="margin:4px 0 0">URL şifreli saklanır ve bir daha gösterilmez; yalnızca başı (ör. <span class="mono">https://hooks.slack.com/…</span>) görünür.</p>
     </div>
     <div class="kind-field" data-kind="email" style="margin-top:12px">
