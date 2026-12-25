@@ -2,10 +2,16 @@ package build
 
 import (
 	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // writeTree creates files (path → content) under a new temp dir.
@@ -456,5 +462,98 @@ func TestSourceBeforeInstall(t *testing.T) {
 	plan, _ := Detect(writeTree(t, map[string]string{"pom.xml": "<module>web</module>"}))
 	if !strings.Contains(plan.Dockerfile, "ls -S target/*.jar */target/*.jar") || strings.Contains(plan.Dockerfile, "go-offline") {
 		t.Errorf("maven modules:\n%s", plan.Dockerfile)
+	}
+}
+
+// Only the output of client-side routed builds falls back to index.html.
+func TestStaticServer(t *testing.T) {
+	for name, tt := range map[string]struct {
+		files map[string]string
+		spa   bool
+	}{
+		"static site":      {map[string]string{"index.html": ""}, false},
+		"vite":             {map[string]string{"package.json": pkg([]string{"vite"}, nil)}, true},
+		"create react app": {map[string]string{"package.json": pkg([]string{"react-scripts"}, nil)}, true},
+		"astro":            {map[string]string{"package.json": pkg([]string{"astro"}, nil)}, false},
+		"other build":      {map[string]string{"package.json": pkg(nil, map[string]string{"build": "x"})}, false},
+	} {
+		plan, err := Detect(writeTree(t, tt.files))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(plan.Dockerfile, nginxStage(tt.spa)) {
+			t.Errorf("%s: want the server with fallback %v:\n%s", name, tt.spa, plan.Dockerfile)
+		}
+	}
+}
+
+// TestStaticServerNginx serves a site with the generated configuration.
+func TestStaticServerNginx(t *testing.T) {
+	if _, err := exec.LookPath("nginx"); err != nil {
+		t.Skip("nginx not installed")
+	}
+	for _, spa := range []bool{false, true} {
+		site := writeTree(t, map[string]string{"index.html": "home", "docs/index.html": "docs", "app.js": "js", ".env": "secret",
+			".git/config": "secret", "sub/.htpasswd": "secret", ".well-known/security.txt": "contact", ".well-known/.env": "secret",
+			"paas.yaml": "secret", "Procfile": "secret", "Dockerfile": "secret"})
+		get := startNginx(t, site, nginxStage(spa))
+		missing := "404"
+		if spa {
+			missing = "home"
+		}
+		for path, want := range map[string]string{
+			"/": "home", "/app.js": "js", "/docs/": "docs", "/docs": "301 /docs/", "/users/42": missing,
+			"/.env": "404", "/%2eenv": "404", "/.git/config": "404", "/.git/": "404", "/sub/.htpasswd": "404",
+			"/paas.yaml": "404", "/Procfile": "404", "//Dockerfile": "404",
+			"/.well-known/security.txt": "contact", "/.well-known/.env": "404",
+		} {
+			if got := get(path); got != want {
+				t.Errorf("spa %v: GET %s = %q, want %q", spa, path, got, want)
+			}
+		}
+	}
+}
+
+// startNginx runs the server block of stage over site; get returns the body
+// of a 200 response, else the status and the redirect target.
+func startNginx(t *testing.T, site, stage string) (get func(path string) string) {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	l.Close()
+	_, server, _ := strings.Cut(stage, "default.conf\n")
+	server = strings.TrimSuffix(server, "EOF\n")
+	server = strings.NewReplacer("listen 8080", "listen "+addr, "/usr/share/nginx/html", site).Replace(server)
+	dir := t.TempDir()
+	conf := filepath.Join(dir, "nginx.conf")
+	os.WriteFile(conf, []byte("daemon off; master_process off; pid "+dir+"/pid; error_log stderr crit;\n"+
+		"events {}\nhttp { access_log off;\n"+server+"}\n"), 0o644)
+	cmd := exec.Command("nginx", "-p", dir, "-c", conf)
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
+
+	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return func(path string) string {
+		t.Helper()
+		resp, err := client.Get("http://" + addr + path)
+		for i := 0; err != nil && i < 50; i++ { // starting
+			time.Sleep(100 * time.Millisecond)
+			resp, err = client.Get("http://" + addr + path)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode == http.StatusOK {
+			return string(b)
+		}
+		return strings.TrimSpace(fmt.Sprint(resp.StatusCode, " ", resp.Header.Get("Location")))
 	}
 }

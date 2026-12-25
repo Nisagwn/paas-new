@@ -97,6 +97,8 @@ type nodeApp struct {
 	pm    packageManager
 	o     Options
 	image string
+	// spaRoutes: the browser routes, so unknown paths are index.html's.
+	spaRoutes bool
 }
 
 func detectNode(dir string, o Options) (Plan, error) {
@@ -286,10 +288,9 @@ func (a *nodeApp) static(name, build, out string) (Plan, error) {
 	df := a.buildStage(name)
 	fmt.Fprintf(df, `RUN %s && \
     if [ ! -d %q ]; then echo "the build produced no %s/ directory; set the output directory" >&2; exit 1; fi
-FROM %s
-COPY --from=build /app/%s/ /usr/share/nginx/html/
+%sCOPY --from=build /app/%s/ /usr/share/nginx/html/
 EXPOSE %d
-`, build, out, out, nginxImage, out, Port)
+`, build, out, out, nginxStage(a.spaRoutes), out, Port)
 	return Plan{Kind: KindNode, Framework: name, Summary: fmt.Sprintf("%s static build (%s, %s/)", name, a.pm.name, out),
 		Dockerfile: df.String()}, nil
 }
@@ -495,6 +496,7 @@ func (a *nodeApp) spa(name, fallbackBuild, out, devServer string) (Plan, error) 
 		return a.server(a.buildStage(name), name, a.buildCommand(""),
 			fmt.Sprintf("CMD [%q, %q]\n", "npm", "start"), `"start" script`), nil
 	}
+	a.spaRoutes = true
 	return a.static(name, build, out)
 }
 
@@ -521,10 +523,9 @@ func (a *nodeApp) generic(name string) (Plan, error) {
       if [ -f "$d/index.html" ]; then cp -r "$d" /site && exit 0; fi; \
     done; \
     echo "build produced no dist/, build/, out/ or public/ directory with index.html; set the output directory" >&2; exit 1
-FROM %s
-COPY --from=build /site/ /usr/share/nginx/html/
+%sCOPY --from=build /site/ /usr/share/nginx/html/
 EXPOSE %d
-`, build, nginxImage, Port)
+`, build, nginxStage(false), Port)
 		return Plan{Kind: KindNode, Framework: name, Summary: fmt.Sprintf("%s static build (%s, %q)", name, a.pm.name, build),
 			Dockerfile: df.String()}, nil
 	}
