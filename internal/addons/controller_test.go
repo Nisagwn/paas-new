@@ -571,10 +571,16 @@ func TestDryRun(t *testing.T) {
 	if err := f.c.Request(f.ctx, d, log.add); err != nil {
 		t.Fatal(err)
 	}
-	// Run passes the add-ons through on kicks while Wait polls.
+	// Run passes the add-ons through on kicks while Wait polls. It starts
+	// once Wait has seen (and logged) the unfinished states.
 	ctx, cancel := context.WithCancel(f.ctx)
 	defer cancel()
-	go f.c.Run(ctx)
+	go func() {
+		for ctx.Err() == nil && !strings.Contains(log.String(), "veritabanı hazırlanıyor: db") {
+			time.Sleep(5 * time.Millisecond)
+		}
+		f.c.Run(ctx)
+	}()
 	wctx, wcancel := context.WithTimeout(f.ctx, 10*time.Second)
 	defer wcancel()
 	if err := f.c.Wait(wctx, d, log.add); err != nil {
