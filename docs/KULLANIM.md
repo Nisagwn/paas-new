@@ -45,6 +45,7 @@ H="Authorization: Bearer $TOKEN"
 ## Build nasıl çalışır
 
 1. `git fetch --depth=1 <repo> <sha>` — branch değil SHA çekilir, kuyrukta beklerken gelen push build'i değiştiremez.
+   Commit'in dosyaları toplam 1 GiB'ı aşarsa build başlamadan hata verilir.
 2. Algılama: repoda `Dockerfile` varsa o kullanılır. Yoksa sırayla:
    - `pom.xml` / `build.gradle(.kts)` → Java 21: Maven / Gradle (varsa `./mvnw` / `./gradlew`), üretilen en büyük
      jar `eclipse-temurin:21-jre` üzerinde `java -jar`; Spring Boot için `SERVER_PORT=8080`
@@ -55,9 +56,17 @@ H="Authorization: Bearer $TOKEN"
      [Proje ayarları](#proje-ayarları-faz-16)), `go.mod` → Go
    - `requirements.txt` / `pyproject.toml` → Python: `uv.lock` → uv, `poetry.lock` → poetry, yoksa pip;
      FastAPI / Starlette → `uvicorn`, Flask → `gunicorn`, yoksa `python main.py` / `app.py`.
-     Bağımlılıklarda olmayan sunucu paketi eklenir; sürüm `.python-version` / `runtime.txt`'den (varsayılan 3.12)
+     Bağımlılıklarda olmayan sunucu paketi eklenir; sürüm `.python-version` / `runtime.txt`'den, yoksa
+     `pyproject.toml`'daki `requires-python`'dan (varsayılan 3.12)
    - `Gemfile` + `Procfile` → Ruby
-   - `index.html` / `public/index.html` → nginx ile statik site
+   - `index.html` / `public/index.html` → nginx ile statik site; nokta ile başlayan yollar (`/.well-known/` hariç),
+     `paas.yaml`, `Procfile` ve `Dockerfile` sunulmaz
+
+   Node paket yöneticisi lockfile'dan seçilir: pnpm, Yarn 1, Yarn 2+ (`packageManager` ya da `.yarnrc.yml`;
+   `yarn install --immutable`, paketler `node_modules`'a), npm, Bun. Go imajı en az Go 1.27 ile derlenir; kökteki
+   `templates/`, `static/`, `public/` ve `migrations/` dizinleri çalışma dizinine kopyalanır. Kurulum manifest'ten
+   fazlasını okuyorsa (workspace, `.npmrc`, `postinstall`, `-r base.txt`, yerel `replace`, Maven modülleri)
+   önce bütün kaynak kopyalanır.
 
    Java, Rails/Rack ve Django öne alınır, çünkü bu projelerde ön yüz araçları için sıkça `package.json` bulunur.
    `Procfile`'daki `web:` satırı Node, Python, Ruby ve Java'da başlatma komutunun yerine geçer (`sh -c` ile,
@@ -111,13 +120,13 @@ build logunda uyarı çıkar; `framework` verilirse platform Dockerfile üretir.
 | React Router | `react-router` | `@react-router/dev` | `react-router build` | `start` script'i, yoksa `react-router-serve`; `ssr: false` → `build/client` nginx'te |
 | Astro | `astro` | `astro` | `astro build` | `@astrojs/node` → `node dist/server/entry.mjs`; yoksa `dist/` nginx'te |
 | NestJS | `nestjs` | `@nestjs/core` | `nest build` | `start:prod` script'i, yoksa `node dist/main` |
-| Vite | `vite` | `vite` | `vite build` | `dist/` nginx'te (`start` script'i geliştirme sunucusu değilse Node sunucusu) |
-| Create React App | `create-react-app` | `react-scripts` | `react-scripts build` | `build/` nginx'te |
+| Vite | `vite` | `vite` | `vite build` | `dist/` nginx'te, bilinmeyen yollar `index.html`'e düşer (`start` script'i geliştirme sunucusu değilse Node sunucusu) |
+| Create React App | `create-react-app` | `react-scripts` | `react-scripts build` | `build/` nginx'te, bilinmeyen yollar `index.html`'e düşer |
 | Express | `express` | `express` | `build` script'i (varsa) | `start` script'i, yoksa `server.js` / `index.js` |
 | Node.js | `node` | diğer `package.json` | `build` script'i (varsa) | `start` script'i; yalnızca build varsa `dist/`, `build/`, `out/`, `public/`'ten statik |
 
 Tüm Node sunucuları `PORT=8080`, `HOST=0.0.0.0`, `NODE_ENV=production` ve `USER 1000:1000` ile çalışır; statik
-çıktılar `nginxinc/nginx-unprivileged` (uid 101) ile sunulur. Python (Django / FastAPI / Flask), Ruby (Rails / Rack),
+çıktılar `nginx/nginx-unprivileged` (uid 101) ile sunulur. Python (Django / FastAPI / Flask), Ruby (Rails / Rack),
 Java (Spring Boot) ve Go da framework adını bildirir. Algılanan ad build logunda (`==> framework: Next.js`),
 deployment'ın `framework` alanında ve ayarların `detected_framework` alanında görünür.
 
