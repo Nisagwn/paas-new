@@ -12,7 +12,7 @@
 {{define "content"}}
 {{template "apphead" .}}
 {{$a := .Data.App}}{{$f := .Data.F}}
-<form class="filters" method="get" action="/apps/{{$a.Name}}/deployments" role="search" aria-label="Deploy filtreleri" id="deploy-filters">
+<form class="filters" method="get" action="/apps/{{$a.Name}}/deployments" role="search" aria-label="Deploy filtreleri" id="deploy-filters" data-autosubmit>
   <div><label for="f-env">Ortam</label>
     <select id="f-env" name="env">{{range $f.Envs}}<option value="{{.ID}}"{{if eq .ID $f.Env}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
   <div><label for="f-branch">Branch</label>
@@ -26,8 +26,4 @@
   <span>Her push yeni bir deploy oluşturur. Önizlemeyi build etmeden production'a taşıyabilir, eski bir production sürümüne dönebilir ya da süren bir deploy'u iptal edebilirsin; diğer eylemler <span aria-hidden="true">⋯</span> menüsünde.{{if not .Data.CanWrite}} Bu işlemler için ekipte üye rolü gerekir.{{end}}</span>
 </p>
 {{template "deployments" .}}
-<script nonce="{{.Nonce}}">
-// Filters apply as soon as a choice changes.
-document.getElementById("deploy-filters").addEventListener("change", (e) => e.currentTarget.requestSubmit());
-</script>
 {{end}}

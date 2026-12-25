@@ -75,7 +75,7 @@
 {{define "deployments"}}
 {{$f := .Data.F}}
 <div id="deployments" class="card"
-  {{if .Data.Active}}hx-get="/apps/{{.Data.App.Name}}/deployments{{with $f}}{{if .Query}}?{{.Query}}{{end}}{{end}}" hx-trigger="every 3s" hx-swap="outerHTML"{{end}}>
+  {{if .Data.Active}}hx-get="/apps/{{.Data.App.Name}}/deployments{{with $f}}{{if .Query}}?{{.Query}}{{end}}{{end}}" hx-trigger="every 3s" hx-swap="outerHTML" data-poll-hold{{end}}>
 {{$csrf := .CSRF}}{{$app := .Data.App.Name}}{{$term := .Data.Terminal}}{{$w := .Data.CanWrite}}
 {{if $f}}
 {{with $f.Rows}}

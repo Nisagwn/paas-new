@@ -12,7 +12,14 @@
   <div class="head" style="align-items:center">
     <h2 style="margin:0">{{.Name}} <span class="tag">{{dbkind .Kind}}</span> <span class="tag">{{.Size.ID}} · {{.Size.Memory}} bellek · {{.Size.Storage}} disk</span></h2>
   </div>
-  <div id="db-{{.Name}}-live" {{if $db.Busy}}hx-get="/apps/{{$a.Name}}/databases" hx-trigger="every 5s" hx-select="#db-{{.Name}}-live" hx-swap="outerHTML"{{end}}>
+  {{/* Shown once: outside the polled element, which would drop it. */}}
+  {{with .Revealed}}
+  <div class="flash ok" role="status" style="margin-top:12px">Bağlantı bilgileri{{with .Branch}} ({{.}} branch'i){{end}} — yalnızca şimdi gösteriliyor ve bu görüntüleme kayda geçti:
+    <div class="secret mono">{{.URL}}</div>
+    {{if eq .Kind "postgres"}}<span class="small">Küme dışından bağlanmak için: <code>kubectl -n app-{{$a.Name}} port-forward svc/addon-{{$ad.Name}} 5432:5432</code>, sonra adresteki sunucu yerine <code>localhost</code>.</span>{{end}}
+  </div>
+  {{end}}
+  <div id="db-{{.Name}}-live" {{if $db.Busy}}hx-get="/apps/{{$a.Name}}/databases" hx-trigger="every 5s" hx-select="#db-{{.Name}}-live" hx-swap="outerHTML" data-poll-hold{{end}}>
     <p style="margin:10px 0">
       <span class="badge {{dbclass .Status}}">{{dbstate .Status}}</span>
       {{if .Rotating}}<span class="tag warn">Şifre yenileniyor</span>{{end}}
@@ -25,13 +32,6 @@
       <div style="grid-column:1/-1"><div class="k">Deploy'lara eklenen değişkenler</div>
         {{range .Variables}}<span class="tag mono">{{.}}</span> {{end}}</div>
     </div>
-
-    {{with .Revealed}}
-    <div class="flash ok" role="status" style="margin-top:12px">Bağlantı bilgileri{{with .Branch}} ({{.}} branch'i){{end}} — yalnızca şimdi gösteriliyor ve bu görüntüleme kayda geçti:
-      <div class="secret mono">{{.URL}}</div>
-      {{if eq .Kind "postgres"}}<span class="small">Küme dışından bağlanmak için: <code>kubectl -n app-{{$a.Name}} port-forward svc/addon-{{$ad.Name}} 5432:5432</code>, sonra adresteki sunucu yerine <code>localhost</code>.</span>{{end}}
-    </div>
-    {{end}}
 
     {{if eq .Kind "postgres"}}
     <h3 style="margin:18px 0 6px;font-size:15px">Önizleme kopyaları</h3>

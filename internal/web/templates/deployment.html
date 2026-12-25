@@ -242,16 +242,24 @@
     es.close();
     live.textContent = "bitti";
     meta(log, "— deploy: " + label(s.status) + " —");
-    if (log.dataset.active) setTimeout(() => location.reload(), 800);
+    if (log.dataset.active) setTimeout(() => { if (log.isConnected) location.reload(); }, 800);
   });
   es.onerror = () => { if (es.readyState !== EventSource.CLOSED) live.textContent = "yeniden bağlanıyor…"; };
   es.onopen = () => { live.textContent = "● bağlı"; };
+
+  // An action's error replaces <main> without leaving the page: stop the
+  // streams, or the end of this deployment would reload the error away.
+  let rt = null;
+  document.addEventListener("htmx:afterSwap", () => {
+    if (log.isConnected) return;
+    es.close();
+    if (rt) { rt.close(); rt = null; }
+  });
 
   const rtBtn = document.getElementById("rt-toggle");
   if (!rtBtn) return;
   const rtLog = document.getElementById("rt-log");
   const rtLive = document.getElementById("rt-live");
-  let rt = null;
   // Faz 20: the process whose pods are read (web, a worker, a cron's last run).
   const rtProc = document.getElementById("rt-process");
   const wanted = new URLSearchParams(location.search).get("process");

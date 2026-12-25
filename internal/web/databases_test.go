@@ -83,6 +83,12 @@ func TestDatabasesTab(t *testing.T) {
 		!strings.Contains(body, "kubectl -n app-blog port-forward svc/addon-db 5432:5432") {
 		t.Fatalf("reveal: %d", code)
 	}
+	// Outside the polled block (the add-on is still provisioning), which
+	// would drop them after five seconds.
+	mustContain(t, "polled block", body, `hx-select="#db-db-live" hx-swap="outerHTML" data-poll-hold`)
+	if strings.Index(body, sec.Password) > strings.Index(body, `id="db-db-live"`) {
+		t.Fatal("the credentials are inside the polled block")
+	}
 	if _, body, _ := u.get("/apps/blog/databases"); strings.Contains(body, sec.Password) {
 		t.Fatal("the password stayed on the page")
 	}
