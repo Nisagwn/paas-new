@@ -276,9 +276,10 @@ func scanDeployment(row interface{ Scan(...any) error }) (Deployment, error) {
 	return d, err
 }
 
-// EnqueueDeployment queues a commit for deployment. Deployments are immutable,
-// so pushing the same commit again returns the existing one with created=false.
-// A retired deployment whose objects are gone is queued again (created=true).
+// EnqueueDeployment queues a commit for deployment. Deployments are immutable
+// and a delivery may arrive twice, so a commit the branch already has a
+// deployment of returns that one with created=false. See enqueueKnown for
+// the cases where a known commit is queued again.
 //
 // Faz 17: the target environment follows the branch (production branch →
 // production, others → preview); origin records what queued it.
@@ -288,6 +289,17 @@ func (s *Store) EnqueueDeployment(ctx context.Context, appID int64, sha, branch,
 
 // EnqueueDeploymentFrom is EnqueueDeployment with an explicit origin (git or hook).
 func (s *Store) EnqueueDeploymentFrom(ctx context.Context, appID int64, sha, branch, message, origin string) (Deployment, bool, error) {
+	return s.enqueue(ctx, appID, sha, "", branch, message, origin)
+}
+
+// EnqueuePush is EnqueueDeployment for a push that moved branch from commit
+// before to sha. before tells a branch that was reset to an older commit
+// (deployed again) from an old delivery that arrives twice (ignored).
+func (s *Store) EnqueuePush(ctx context.Context, appID int64, sha, before, branch, message string) (Deployment, bool, error) {
+	return s.enqueue(ctx, appID, sha, before, branch, message, OriginGit)
+}
+
+func (s *Store) enqueue(ctx context.Context, appID int64, sha, before, branch, message, origin string) (Deployment, bool, error) {
 	var id int64
 	err := s.db.QueryRowContext(ctx, `
 		INSERT INTO deployments (app_id, commit_sha, branch, commit_message, origin, target)
@@ -298,17 +310,13 @@ func (s *Store) EnqueueDeploymentFrom(ctx context.Context, appID int64, sha, bra
 		RETURNING id`, appID, sha, branch, message, origin).Scan(&id)
 	created := true
 	if errors.Is(err, sql.ErrNoRows) {
-		// Faz 28: nothing is queued for an app that is being deleted.
-		var deleting bool
-		if err := s.db.QueryRowContext(ctx, `SELECT deleting_at IS NOT NULL FROM apps WHERE id = $1`, appID).
-			Scan(&deleting); errors.Is(err, sql.ErrNoRows) || deleting {
-			return Deployment{}, false, ErrNotFound
-		}
-		created = false
-		err = s.db.QueryRowContext(ctx,
-			`SELECT id FROM deployments WHERE app_id = $1 AND commit_sha = $2 AND generation = 0`, appID, sha).Scan(&id)
-		if err == nil {
-			created, err = s.revive(ctx, id, branch, message)
+		// A copy (redeploy, promotion) made at the same moment may take the
+		// generation we picked; the unique constraint rejects one of us.
+		for attempt := 0; attempt < 5; attempt++ {
+			id, created, err = s.enqueueKnown(ctx, appID, sha, before, branch, message, origin)
+			if !isUniqueViolation(err) {
+				break
+			}
 		}
 	}
 	if err != nil {
@@ -316,6 +324,99 @@ func (s *Store) EnqueueDeploymentFrom(ctx context.Context, appID int64, sha, bra
 	}
 	d, err := s.GetDeployment(ctx, id)
 	return d, created, err
+}
+
+// zeroSHA is GitHub's "before" of a branch's first push.
+const zeroSHA = "0000000000000000000000000000000000000000"
+
+// enqueueKnown handles a commit the app already has a deployment of:
+//
+//   - never deployed for this branch (a feature commit that reaches the
+//     production branch by fast-forward): a new generation, built with that
+//     environment's variables. The other branch's deployment stays as it
+//     is. A preview branch just created at a known commit has nothing of
+//     its own to show and is left alone;
+//   - the branch moved back to it (force push, before is the branch's newest
+//     deployment): a new generation too. Aliases only move to a higher id,
+//     so the old deployment itself could not take them back;
+//   - retired: queued again, as itself once its objects are gone from the
+//     cluster and no newer deployment holds the aliases, else as a new
+//     generation;
+//   - anything else is a repeated delivery: the existing deployment.
+func (s *Store) enqueueKnown(ctx context.Context, appID int64, sha, before, branch, message, origin string) (int64, bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, false, err
+	}
+	defer tx.Rollback()
+
+	// The row lock serializes deliveries of one app, so a delivery sent
+	// twice at once queues one deployment. Faz 28: nothing is queued for an
+	// app that is being deleted.
+	var target string
+	err = tx.QueryRowContext(ctx, `
+		SELECT CASE WHEN production_branch = $2 THEN 'production' ELSE 'preview' END
+		FROM apps WHERE id = $1 AND deleting_at IS NULL FOR NO KEY UPDATE`, appID, branch).Scan(&target)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, ErrNotFound
+	}
+	if err != nil {
+		return 0, false, err
+	}
+
+	// The branch's newest deployment of this commit (known: the one a
+	// repeated delivery gets, the first that still runs), and of any commit.
+	var id, known, newest int64
+	var newestSHA string
+	var retired, gone, outranked bool
+	err = tx.QueryRowContext(ctx, `
+		SELECT d.id, (SELECT k.id FROM deployments k
+				WHERE k.app_id = $1 AND k.commit_sha = $2 AND k.branch = $3 AND k.target = $4
+				ORDER BY k.status = 'retired', k.id LIMIT 1),
+			d.status = 'retired', d.cleaned_at IS NOT NULL, n.id, n.commit_sha,
+			EXISTS (SELECT 1 FROM aliases al WHERE al.app_id = $1 AND al.deployment_id > d.id
+				AND ((al.kind = 'preview' AND al.branch = $3) OR (al.kind = 'production' AND $4 = 'production')))
+		FROM deployments d
+		CROSS JOIN LATERAL (SELECT id, commit_sha FROM deployments
+			WHERE app_id = $1 AND branch = $3 AND target = $4 ORDER BY id DESC LIMIT 1) n
+		WHERE d.app_id = $1 AND d.commit_sha = $2 AND d.branch = $3 AND d.target = $4
+		ORDER BY d.id DESC LIMIT 1`, appID, sha, branch, target).Scan(&id, &known, &retired, &gone, &newest, &newestSHA, &outranked)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		// Never deployed for this branch.
+		if target != EnvProduction && (before == "" || before == zeroSHA) {
+			err := tx.QueryRowContext(ctx, `SELECT id FROM deployments
+				WHERE app_id = $1 AND commit_sha = $2 AND generation = 0`, appID, sha).Scan(&id)
+			if err != nil {
+				return 0, false, err
+			}
+			return id, false, tx.Commit()
+		}
+	case err != nil:
+		return 0, false, err
+	default:
+		movedBack := id != newest && before == newestSHA
+		if !movedBack && !(retired && (before == "" || id == newest)) {
+			return known, false, tx.Commit()
+		}
+		if retired && gone && !outranked {
+			created, err := revive(ctx, tx, id, branch, message)
+			if err != nil {
+				return 0, false, err
+			}
+			return id, created, tx.Commit()
+		}
+	}
+	err = tx.QueryRowContext(ctx, `
+		INSERT INTO deployments (app_id, commit_sha, branch, commit_message, origin, target, source_deployment_id, generation)
+		SELECT $1, $2, $3, COALESCE(NULLIF($4, ''), src.commit_message), $5, $6, src.id, src.generation + 1
+		FROM deployments src WHERE src.app_id = $1 AND src.commit_sha = $2
+		ORDER BY src.generation DESC LIMIT 1
+		RETURNING id`, appID, sha, branch, message, origin, target).Scan(&id)
+	if err != nil {
+		return 0, false, err
+	}
+	return id, true, tx.Commit()
 }
 
 func (s *Store) GetDeployment(ctx context.Context, id int64) (Deployment, error) {

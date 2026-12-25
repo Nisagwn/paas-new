@@ -35,7 +35,7 @@ func (p DryRunPipeline) Build(ctx context.Context, d store.Deployment, s store.B
 }
 
 func (p DryRunPipeline) Deploy(ctx context.Context, d store.Deployment, image string, log Logger) error {
-	log("[dry-run] apply Deployment+Service %s/%s", naming.Namespace(d.AppName), naming.ResourceName(d.CommitSHA))
+	log("[dry-run] apply Deployment+Service %s/%s", naming.Namespace(d.AppName), d.ObjectName())
 	if err := sleep(ctx, p.Step); err != nil {
 		return err
 	}

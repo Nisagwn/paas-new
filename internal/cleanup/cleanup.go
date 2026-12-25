@@ -186,7 +186,7 @@ func (c *Collector) CollectApp(ctx context.Context, app store.App, syncRoutes bo
 	}
 	for _, d := range candidates {
 		reason := fmt.Sprintf("preview: no alias and finished more than %s ago", c.Policy.PreviewTTL)
-		if d.Branch == app.ProductionBranch {
+		if d.Target == store.EnvProduction {
 			reason = fmt.Sprintf("production: older than the newest %d ready deployments", c.Policy.KeepProduction)
 		}
 		ok, err := c.Store.Retire(ctx, d.ID, reason)

@@ -126,13 +126,13 @@ func TestReleaseImage(t *testing.T) {
 	}
 
 	// A revived deployment (its commit pushed again) starts without image.
-	if err := st.MarkCleaned(ctx, d1.ID); err != nil {
+	if err := st.MarkCleaned(ctx, tagOnly.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, created, err := st.EnqueueDeployment(ctx, app.ID, sha(1), "feature", ""); err != nil || !created {
+	if _, created, err := st.EnqueueDeployment(ctx, app.ID, tagOnly.CommitSHA, "feature", ""); err != nil || !created {
 		t.Fatalf("revive: %v %v", created, err)
 	}
-	if released(d1) {
+	if released(tagOnly) {
 		t.Error("revive keeps image_released_at")
 	}
 

@@ -113,9 +113,10 @@ func TestRetirementPolicy(t *testing.T) {
 		t.Fatalf("pending after cleanup = %v", ids(pending))
 	}
 
-	// Pushing a retired commit again queues it again (e.g. a revert).
+	// Pushing a retired commit again queues it again (e.g. a revert). Newer
+	// deployments hold the aliases, so it needs a new id to take them.
 	d, created, err := st.EnqueueDeployment(ctx, app.ID, sha(1), "main", "revert")
-	if err != nil || !created || d.ID != main[0].ID || d.Status != store.StatusQueued || d.RetiredAt != nil {
+	if err != nil || !created || d.ID <= f2.ID || d.Status != store.StatusQueued || d.RetiredAt != nil {
 		t.Fatalf("re-push of retired commit: created=%v %+v %v", created, d, err)
 	}
 }

@@ -46,6 +46,7 @@ func Sign(secret string, body []byte) string {
 // PushEvent holds the fields of a GitHub "push" payload that paas needs.
 type PushEvent struct {
 	Ref        string `json:"ref"`
+	Before     string `json:"before"`
 	After      string `json:"after"`
 	Deleted    bool   `json:"deleted"`
 	Repository struct {
@@ -58,9 +59,12 @@ type PushEvent struct {
 
 // Push is a validated push that should trigger a deployment.
 type Push struct {
-	Repo    string
-	Branch  string
-	SHA     string
+	Repo   string
+	Branch string
+	SHA    string
+	// Before is the branch's previous commit; empty when unknown, all zeros
+	// for a new branch.
+	Before  string
 	Message string
 	// SkipMarker is the ignored-build-step marker found in the head
 	// commit's full message ("[skip deploy]" or "[skip ci]"); empty when the
@@ -113,6 +117,7 @@ func ParsePush(body []byte) (Push, error) {
 		Repo:   ev.Repository.FullName,
 		Branch: strings.TrimPrefix(ev.Ref, headsPrefix),
 		SHA:    ev.After,
+		Before: ev.Before,
 	}
 	if ev.HeadCommit != nil {
 		// Keep only the subject line; full messages can be long.

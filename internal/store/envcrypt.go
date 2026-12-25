@@ -31,6 +31,9 @@ var ErrEnvKeyMissing = errors.New("app env values are encrypted but PAAS_ENV_KEY
 // the ones it reads. nil keeps plaintext. Call it before serving requests.
 func (s *Store) SetEnvKeyring(k *secret.Keyring) { s.env = k }
 
+// EnvEncrypted reports whether new values are stored encrypted.
+func (s *Store) EnvEncrypted() bool { return s.env != nil }
+
 // envScope is the environment a variable row applies to.
 type envScope struct {
 	target, branch string

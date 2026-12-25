@@ -28,8 +28,8 @@ var ErrRetired = errors.New("deployment is retired")
 // revive queues a retired deployment again when its commit is pushed again
 // (e.g. a revert to an old commit). Only once its objects are gone, so the
 // cleanup can never delete objects of the new attempt.
-func (s *Store) revive(ctx context.Context, id int64, branch, message string) (bool, error) {
-	res, err := s.db.ExecContext(ctx, `
+func revive(ctx context.Context, tx *sql.Tx, id int64, branch, message string) (bool, error) {
+	res, err := tx.ExecContext(ctx, `
 		UPDATE deployments d SET status = 'queued', branch = $2,
 			target = CASE WHEN a.production_branch = $2 THEN 'production' ELSE 'preview' END,
 			cancel_requested_at = NULL,
@@ -284,6 +284,20 @@ func (s *Store) ExpirePreviewAliases(ctx context.Context, appID int64, ttl time.
 	}
 	n, err := res.RowsAffected()
 	return int(n), err
+}
+
+// AliasedDeployments returns, newest first, the app's deployments older than
+// before that an alias points at, and the newest ready production deployment
+// older than production (what "Geri al" returns to).
+func (s *Store) AliasedDeployments(ctx context.Context, appID, before int64) ([]Deployment, error) {
+	return s.queryDeployments(ctx, `
+		SELECT `+deploymentCols+` FROM deployments d JOIN apps a ON a.id = d.app_id
+		WHERE d.app_id = $1 AND d.id < $2 AND (
+			d.id IN (SELECT al.deployment_id FROM aliases al WHERE al.app_id = $1)
+			OR d.id = (SELECT max(p.id) FROM deployments p
+				WHERE p.app_id = $1 AND p.status = 'ready' AND p.target = 'production'
+				  AND p.id < (SELECT al.deployment_id FROM aliases al WHERE al.app_id = $1 AND al.kind = 'production')))
+		ORDER BY d.id DESC`, appID, before)
 }
 
 func (s *Store) queryDeployments(ctx context.Context, query string, args ...any) ([]Deployment, error) {

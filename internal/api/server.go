@@ -666,7 +666,7 @@ func (s *Server) githubWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	d, created, err := s.Store.EnqueueDeployment(r.Context(), app.ID, push.SHA, push.Branch, push.Message)
+	d, created, err := s.Store.EnqueuePush(r.Context(), app.ID, push.SHA, push.Before, push.Branch, push.Message)
 	if err != nil {
 		s.internalError(w, err)
 		return
