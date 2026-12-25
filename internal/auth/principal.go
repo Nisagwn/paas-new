@@ -242,6 +242,10 @@ func (a *Authenticator) TeamForApps(ctx context.Context, p Principal, slug strin
 // ErrForbidden: the caller sees the resource but its role is too low.
 var ErrForbidden = errors.New("insufficient role")
 
+// ErrDirectory: GitHub could not be asked about a login (unreachable, or
+// its rate limit is used up).
+var ErrDirectory = errors.New("GitHub did not answer")
+
 // ResolveLogin finds the user with a GitHub login, asking GitHub (and
 // recording the account) when nobody with that login has signed in yet.
 func (a *Authenticator) ResolveLogin(ctx context.Context, login string) (store.User, error) {

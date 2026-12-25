@@ -121,6 +121,9 @@ func (s *Server) teamError(w http.ResponseWriter, err error, what string) bool {
 		writeError(w, http.StatusForbidden, "this action needs the owner role on the team")
 	case errors.Is(err, store.ErrConflict):
 		writeError(w, http.StatusConflict, what+" already exists")
+	case errors.Is(err, auth.ErrDirectory):
+		s.Log.Warn("github user lookup", "err", err)
+		writeError(w, http.StatusBadGateway, "GitHub did not answer; try again in a few minutes")
 	case errors.Is(err, store.ErrLastOwner):
 		writeError(w, http.StatusConflict, err.Error())
 	default:

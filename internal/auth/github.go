@@ -223,7 +223,7 @@ func (d GitHubDirectory) LookupUser(ctx context.Context, login string) (store.Us
 		return store.User{}, store.ErrNotFound
 	}
 	if err != nil {
-		return store.User{}, err
+		return store.User{}, fmt.Errorf("%w: %w", ErrDirectory, err)
 	}
 	return store.User{GitHubID: u.ID, Login: u.Login, Name: u.Name, AvatarURL: u.AvatarURL}, nil
 }

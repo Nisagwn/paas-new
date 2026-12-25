@@ -53,6 +53,9 @@ func (s *Server) opError(w http.ResponseWriter, r *http.Request, err error, rere
 		rerender(http.StatusForbidden, "Bunu yalnızca ekip sahipleri yapabilir.")
 	case errors.Is(err, store.ErrConflict):
 		rerender(http.StatusConflict, "Bu ad zaten kullanılıyor.")
+	case errors.Is(err, auth.ErrDirectory):
+		s.Log.Warn("web: github user lookup", "err", err)
+		rerender(http.StatusBadGateway, "GitHub şu an yanıt vermiyor, kullanıcı aranamadı. Birkaç dakika sonra tekrar dene.")
 	case errors.Is(err, store.ErrLastOwner):
 		rerender(http.StatusConflict, "Ekipte en az bir sahip olmalı. Önce başka bir üyeyi sahip yap.")
 	default:
