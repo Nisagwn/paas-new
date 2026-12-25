@@ -102,12 +102,19 @@ type Store struct {
 	env *secret.Keyring
 }
 
+// maxConns bounds the pool; the log listener (Hub) has its own connection.
+const maxConns = 10
+
 func Open(ctx context.Context, url string) (*Store, error) {
 	db, err := sql.Open("postgres", url)
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(10)
+	db.SetMaxOpenConns(maxConns)
+	// The default keeps 2 idle connections: under load the rest reconnect
+	// for every query.
+	db.SetMaxIdleConns(maxConns)
+	db.SetConnMaxIdleTime(5 * time.Minute)
 	if err := db.PingContext(ctx); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("ping database: %w", err)
