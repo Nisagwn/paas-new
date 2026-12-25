@@ -2,8 +2,6 @@ package build
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -133,7 +131,7 @@ func detectJava(dir string, o Options) (Plan, error) {
 	df.WriteString(cmd)
 	name := "Java"
 	for _, f := range b.files {
-		if body, err := os.ReadFile(filepath.Join(dir, f)); err == nil && strings.Contains(string(body), "spring-boot") {
+		if body, err := readFile(dir, f); err == nil && strings.Contains(string(body), "spring-boot") {
 			name = "Spring Boot"
 		}
 	}

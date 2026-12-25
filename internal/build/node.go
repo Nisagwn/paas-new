@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -68,7 +66,7 @@ type nodeApp struct {
 
 func detectNode(dir string, o Options) (Plan, error) {
 	var pkg packageJSON
-	b, err := os.ReadFile(filepath.Join(dir, "package.json"))
+	b, err := readFile(dir, "package.json")
 	if err != nil {
 		return Plan{}, err
 	}
@@ -235,7 +233,7 @@ var (
 // configMatch returns the first submatch of re in any of the config files.
 func (a *nodeApp) configMatch(re *regexp.Regexp, files ...string) string {
 	for _, f := range files {
-		b, err := os.ReadFile(filepath.Join(a.dir, f))
+		b, err := readFile(a.dir, f)
 		if err != nil {
 			continue
 		}

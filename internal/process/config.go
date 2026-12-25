@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -68,22 +67,6 @@ func Load(dir string) (Config, error) {
 		return Config{}, fmt.Errorf("Procfile: %w", err)
 	}
 	return c, nil
-}
-
-func readLimited(path string) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, maxConfigSize+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(b) > maxConfigSize {
-		return nil, fmt.Errorf("larger than %d KiB", maxConfigSize>>10)
-	}
-	return b, nil
 }
 
 // ---- paas.yaml ----
@@ -150,7 +133,7 @@ func decodeStrict(b []byte, v any) error {
 }
 
 func loadFile(dir, name string) (Config, error) {
-	raw, err := readLimited(filepath.Join(dir, name))
+	raw, err := ReadRepoFile(dir, name, maxConfigSize)
 	if err != nil {
 		return Config{}, err
 	}
@@ -267,7 +250,7 @@ func cleanYAMLError(err error) error {
 var procfileLine = regexp.MustCompile(`^([A-Za-z0-9_-]+)\s*:\s*(.*)$`)
 
 func loadProcfile(dir string) (Config, error) {
-	raw, err := readLimited(filepath.Join(dir, "Procfile"))
+	raw, err := ReadRepoFile(dir, "Procfile", maxConfigSize)
 	if errors.Is(err, os.ErrNotExist) {
 		return Config{Set: Default()}, nil
 	}

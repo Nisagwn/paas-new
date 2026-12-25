@@ -1,7 +1,6 @@
 package build
 
 import (
-	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +9,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/nisagwn/paas/internal/process"
 )
 
 // Port is the platform contract: every app listens on $PORT, which is 8080.
@@ -62,6 +63,9 @@ func Detect(dir string) (Plan, error) { return DetectWith(dir, Options{}) }
 // manage.py. A Gemfile alone (e.g. Jekyll) does not outrank a static
 // index.html.
 func DetectWith(dir string, o Options) (Plan, error) {
+	if err := checkManifests(dir); err != nil {
+		return Plan{}, err
+	}
 	if o.Framework != "" {
 		return detectForced(dir, o)
 	}
@@ -144,7 +148,7 @@ var procfileLine = regexp.MustCompile(`^web\s*:\s*(.+)$`)
 // procfileWeb returns the command of the "web:" process in a Heroku-style
 // Procfile. Go and static images have no shell, so only the other kinds use it.
 func procfileWeb(dir string) (string, bool) {
-	b, err := os.ReadFile(filepath.Join(dir, "Procfile"))
+	b, err := readFile(dir, "Procfile")
 	if err != nil {
 		return "", false
 	}
@@ -223,25 +227,20 @@ EXPOSE %d
 
 const defaultGoVersion = "1.24"
 
-var goDirective = regexp.MustCompile(`^go\s+(\d+\.\d+)`)
+var goDirective = regexp.MustCompile(`(?m)^\s*go\s+(\d+\.\d+)`)
 
 // detectGo builds a static binary and runs it on distroless. A build command
 // setting replaces `go build` and must write the binary to /out/app; a start
 // command runs without a shell (distroless has none), split on spaces.
 func detectGo(dir string, o Options) (Plan, error) {
 	version := defaultGoVersion
-	f, err := os.Open(filepath.Join(dir, "go.mod"))
+	mod, err := readFile(dir, "go.mod")
 	if err != nil {
 		return Plan{}, err
 	}
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		if m := goDirective.FindStringSubmatch(strings.TrimSpace(sc.Text())); m != nil {
-			version = m[1]
-			break
-		}
+	if m := goDirective.FindSubmatch(mod); m != nil {
+		version = string(m[1])
 	}
-	f.Close()
 
 	build := ""
 	how := ""
@@ -293,13 +292,13 @@ func detectGo(dir string, o Options) (Plan, error) {
 // goMainPackage finds the package to build: the repo root if it is a main
 // package, otherwise the only directory under cmd/.
 func goMainPackage(dir string) (string, error) {
-	if isMainPackage(dir) {
+	if isMainPackage(dir, ".") {
 		return ".", nil
 	}
 	entries, _ := os.ReadDir(filepath.Join(dir, "cmd"))
 	var mains []string
 	for _, e := range entries {
-		if e.IsDir() && isMainPackage(filepath.Join(dir, "cmd", e.Name())) {
+		if e.IsDir() && isMainPackage(dir, "cmd/"+e.Name()) {
 			mains = append(mains, "./cmd/"+e.Name())
 		}
 	}
@@ -316,17 +315,44 @@ func goMainPackage(dir string) (string, error) {
 
 var packageMain = regexp.MustCompile(`(?m)^package\s+main\b`)
 
-func isMainPackage(dir string) bool {
-	files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+// isMainPackage looks at the Go files of pkg, a directory under dir.
+func isMainPackage(dir, pkg string) bool {
+	files, _ := filepath.Glob(filepath.Join(dir, filepath.FromSlash(pkg), "*.go"))
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
 		}
-		if b, err := os.ReadFile(f); err == nil && packageMain.Match(b) {
+		if b, err := readFile(dir, pkg+"/"+filepath.Base(f)); err == nil && packageMain.Match(b) {
 			return true
 		}
 	}
 	return false
+}
+
+// maxRepoFile bounds a repository file read into memory.
+const maxRepoFile = 1 << 20
+
+// readFile reads a file of the project; see process.ReadRepoFile.
+func readFile(dir, name string) ([]byte, error) {
+	b, err := process.ReadRepoFile(dir, name, maxRepoFile)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	return b, nil
+}
+
+// manifests decide the project type, and their errors must reach the user:
+// one that cannot be read safely fails the build instead of looking absent.
+var manifests = []string{"Dockerfile", "package.json", "go.mod", "requirements.txt", "pyproject.toml",
+	"Gemfile", "pom.xml", "build.gradle", "build.gradle.kts", "Procfile"}
+
+func checkManifests(dir string) error {
+	for _, f := range manifests {
+		if _, err := readFile(dir, f); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 func exists(dir string, elem ...string) bool {

@@ -372,3 +372,27 @@ func TestDetectErrors(t *testing.T) {
 		t.Fatalf("err = %v, want ErrUnknownProject", err)
 	}
 }
+
+// A manifest that leads out of the checkout is an error, not a read of a
+// device or of the control plane's files.
+func TestDetectUnsafeManifest(t *testing.T) {
+	for _, f := range []string{"package.json", "go.mod", "Gemfile", "requirements.txt", "Dockerfile"} {
+		dir := writeTree(t, map[string]string{"index.html": ""})
+		if err := os.Symlink("/dev/zero", filepath.Join(dir, f)); err != nil {
+			t.Skip("symlinks not available:", err)
+		}
+		if _, err := Detect(dir); err == nil || !strings.Contains(err.Error(), f+": a symbolic link") {
+			t.Errorf("%s: err = %v", f, err)
+		}
+	}
+	big := writeTree(t, map[string]string{"package.json": strings.Repeat(" ", maxRepoFile+1)})
+	if _, err := Detect(big); err == nil || !strings.Contains(err.Error(), "package.json: larger than 1024 KiB") {
+		t.Errorf("err = %v", err)
+	}
+	// Go packages behind a symlinked cmd/ are not read either.
+	dir := writeTree(t, map[string]string{"go.mod": "module x\n"})
+	os.Symlink(writeTree(t, map[string]string{"a/main.go": "package main\n"}), filepath.Join(dir, "cmd"))
+	if _, err := Detect(dir); err == nil || !strings.Contains(err.Error(), "no main package") {
+		t.Errorf("err = %v", err)
+	}
+}

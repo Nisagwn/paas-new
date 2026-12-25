@@ -3,7 +3,6 @@ package build
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -74,7 +73,7 @@ var pythonModules = []struct{ file, module string }{
 func detectPython(dir string, o Options) (Plan, error) {
 	version := defaultPythonVersion
 	for _, f := range []string{".python-version", "runtime.txt"} {
-		if b, err := os.ReadFile(filepath.Join(dir, f)); err == nil {
+		if b, err := readFile(dir, f); err == nil {
 			if m := pythonVersionRe.FindStringSubmatch(string(b)); m != nil {
 				version = m[1]
 				break
@@ -140,7 +139,7 @@ func detectPython(dir string, o Options) (Plan, error) {
 		if inst.manifests != nil {
 			// The last manifest is the lockfile, if there is one; it is what gets installed.
 			depsFile := inst.manifests[len(inst.manifests)-1]
-			deps, _ := os.ReadFile(filepath.Join(dir, depsFile))
+			deps, _ := readFile(dir, depsFile)
 			add = !pythonDependsOn(depsFile, deps, server)
 		}
 		if add {
@@ -196,7 +195,7 @@ func pythonDependsOn(file string, manifest []byte, pkg string) bool {
 // djangoProject finds the Django project package holding wsgi.py: the one
 // manage.py points DJANGO_SETTINGS_MODULE at, else the only */wsgi.py.
 func djangoProject(dir string) (string, error) {
-	if b, err := os.ReadFile(filepath.Join(dir, "manage.py")); err == nil {
+	if b, err := readFile(dir, "manage.py"); err == nil {
 		if m := djangoSettings.FindSubmatch(b); m != nil {
 			return string(m[1]), nil
 		}
@@ -211,7 +210,7 @@ func djangoProject(dir string) (string, error) {
 // findPythonApp looks for an application object created at module level.
 func findPythonApp(dir string, re *regexp.Regexp) (module, app string, ok bool) {
 	for _, m := range pythonModules {
-		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(m.file)))
+		b, err := readFile(dir, m.file)
 		if err != nil {
 			continue
 		}

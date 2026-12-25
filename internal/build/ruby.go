@@ -3,8 +3,6 @@ package build
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -20,13 +18,13 @@ var (
 // native gems) and runs on the slim one.
 func detectRuby(dir string, o Options) (Plan, error) {
 	version := defaultRubyVersion
-	if b, err := os.ReadFile(filepath.Join(dir, "Gemfile")); err == nil {
+	if b, err := readFile(dir, "Gemfile"); err == nil {
 		if m := gemfileRuby.FindSubmatch(b); m != nil {
 			version = string(m[1])
 		}
 	}
 	if version == defaultRubyVersion {
-		if b, err := os.ReadFile(filepath.Join(dir, ".ruby-version")); err == nil {
+		if b, err := readFile(dir, ".ruby-version"); err == nil {
 			if m := rubyVersion.FindSubmatch(b); m != nil {
 				version = string(m[1])
 			}
@@ -34,8 +32,8 @@ func detectRuby(dir string, o Options) (Plan, error) {
 	}
 
 	manifests := "Gemfile"
-	gems, _ := os.ReadFile(filepath.Join(dir, "Gemfile"))
-	if lock, err := os.ReadFile(filepath.Join(dir, "Gemfile.lock")); err == nil {
+	gems, _ := readFile(dir, "Gemfile")
+	if lock, err := readFile(dir, "Gemfile.lock"); err == nil {
 		manifests += " Gemfile.lock"
 		gems = lock
 	}
