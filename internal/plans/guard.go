@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/nisagwn/paas/internal/process"
@@ -54,6 +55,8 @@ type Guard struct {
 	Catalog Catalog
 	// Now is the clock of the usage windows (tests); nil is time.Now.
 	Now func() time.Time
+
+	locks sync.Map // team id → *sync.Mutex (Lock)
 }
 
 func (g *Guard) now() time.Time {
@@ -155,6 +158,21 @@ func (g *Guard) check(ctx context.Context, teamID int64, fn func(TeamStatus) err
 		return suspended(st.TeamPlan)
 	}
 	return fn(st)
+}
+
+// Lock serializes the check and the insert of one limited resource of team
+// id, so requests sent at once cannot all pass the same check:
+//
+//	defer guard.Lock(team.ID)()
+//
+// It holds within one process, like the control plane's single replica.
+func (g *Guard) Lock(teamID int64) (unlock func()) {
+	if g == nil {
+		return func() {}
+	}
+	l, _ := g.locks.LoadOrStore(teamID, &sync.Mutex{})
+	l.(*sync.Mutex).Lock()
+	return l.(*sync.Mutex).Unlock
 }
 
 // CheckCreateApp: one more project for team id.

@@ -309,6 +309,7 @@ func (s *Server) createApp(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
+	defer s.Plans.Lock(team.ID)()
 	if err := s.Plans.CheckCreateApp(r.Context(), team.ID); planError(w, err) {
 		return
 	} else if err != nil {

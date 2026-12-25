@@ -91,6 +91,7 @@ func (s *Server) addDomain(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, `body must be {"hostname": "www.example.com"}`)
 		return
 	}
+	defer s.Plans.Lock(app.TeamID)()
 	if err := s.Plans.CheckDomain(r.Context(), app.TeamID); err != nil { // Faz 23
 		s.internalError(w, err) // writes a limit refusal as such
 		return

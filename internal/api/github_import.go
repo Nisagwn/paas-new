@@ -174,6 +174,7 @@ func ImportAppLimited(ctx context.Context, st *store.Store, a *auth.Authenticato
 	if err != nil {
 		return res, http.StatusInternalServerError, err
 	}
+	defer limits.Lock(team.ID)()
 	if err := limits.CheckCreateApp(ctx, team.ID); err != nil {
 		if le := plans.AsLimit(err); le != nil {
 			return res, le.Status, le
