@@ -288,6 +288,10 @@ func (s *Server) createApp(w http.ResponseWriter, r *http.Request) {
 	if req.ProductionBranch == "" {
 		req.ProductionBranch = "main"
 	}
+	if !ValidBranch(req.ProductionBranch) {
+		writeError(w, http.StatusBadRequest, "invalid branch name")
+		return
+	}
 	team, err := s.Auth.TeamForApps(r.Context(), principal(r), req.Team)
 	switch {
 	case errors.Is(err, store.ErrNotFound) && req.Team == "":

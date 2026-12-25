@@ -166,7 +166,7 @@ func ImportAppLimited(ctx context.Context, st *store.Store, a *auth.Authenticato
 	if branch == "" {
 		branch = "main"
 	}
-	if strings.ContainsAny(branch, " \t\r\n~^:?*[\\") || len(branch) > 255 {
+	if !ValidBranch(branch) {
 		return res, http.StatusBadRequest, errors.New("invalid branch name")
 	}
 

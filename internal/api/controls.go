@@ -350,7 +350,7 @@ func NormalizeHook(app store.App, name, branch string) (string, string, error) {
 	if name == "" {
 		name = branch
 	}
-	if len(name) > 100 || len(branch) > 255 || strings.ContainsAny(branch, " \t\n~^:?*[\\") {
+	if len(name) > 100 || !ValidBranch(branch) {
 		return name, branch, errors.New("name must be at most 100 characters and branch a valid branch name")
 	}
 	return name, branch, nil

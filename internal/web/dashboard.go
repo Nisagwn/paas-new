@@ -238,6 +238,9 @@ func (s *Server) createApp(w http.ResponseWriter, r *http.Request) {
 	case !naming.ValidAppName(name):
 		fail(http.StatusBadRequest, "Ad 2-31 karakter olmalı: a-z harfleri, rakamlar ve '-'; harfle başlamalı.", nil)
 		return
+	case !api.ValidBranch(branch):
+		fail(http.StatusBadRequest, "Geçersiz branch adı.", nil)
+		return
 	case !api.ValidRepo(repo):
 		fail(http.StatusBadRequest, `Repo "sahip/repo" biçiminde olmalı.`, nil)
 		return

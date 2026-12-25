@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/nisagwn/paas/internal/store"
 )
@@ -12,6 +13,16 @@ import (
 
 // ValidRepo reports whether repo looks like GitHub's "owner/repo".
 func ValidRepo(repo string) bool { return repoRe.MatchString(repo) }
+
+// ValidBranch reports whether branch can be a git branch name (the rules of
+// git check-ref-format that a typing mistake breaks).
+func ValidBranch(branch string) bool {
+	return branch != "" && len(branch) <= 255 && !strings.ContainsAny(branch, " ~^:?*[\\") &&
+		!strings.ContainsFunc(branch, unicode.IsControl) && !strings.Contains(branch, "..") &&
+		!strings.Contains(branch, "//") && !strings.Contains(branch, "@{") &&
+		!strings.HasPrefix(branch, "/") && !strings.HasPrefix(branch, "-") &&
+		!strings.HasSuffix(branch, "/") && !strings.HasSuffix(branch, ".") && !strings.HasSuffix(branch, ".lock")
+}
 
 // CheckEnvScope validates the target and branch of a variable change;
 // target "" means both environments.
@@ -23,6 +34,8 @@ func CheckEnvScope(target, branch string) error {
 		return errors.New(`git_branch needs target "preview"`)
 	case len(branch) > 255:
 		return errors.New("git_branch is too long")
+	case branch != "" && !ValidBranch(branch):
+		return errors.New("invalid branch name")
 	}
 	return nil
 }
