@@ -181,9 +181,19 @@ $(terraform output -raw ssh) sudo tail -f /var/log/paas-bootstrap.log
 ```
 
 İlk kurulumda `letsencrypt_environment = "staging"` önerilir (Let's Encrypt rate
-limitlerine takılmamak için). Her şey çalışınca `"production"` yapıp ClusterIssuer'ı
-yeniden uygulayın (bkz. "Gün-2 değişiklikleri") ve sertifikayı yenileyin:
-`kubectl -n kube-system delete secret wildcard-tls`.
+limitlerine takılmamak için). Her şey çalışınca production'a geçin:
+
+1. `terraform.tfvars`'ta `letsencrypt_environment = "production"` yapıp `terraform apply` çalıştırın.
+2. ClusterIssuer'ları yeniden uygulayın (bkz. "Gün-2 değişiklikleri").
+3. Staging sertifikalarının Secret'larını silin; cert-manager yenilerini production'dan alır. Kontrol
+   düzleminin kendi sertifikası (`paas-apex-tls`) ayrıdır; silinmezse `https://<domain>` staging
+   sertifikasıyla kalır:
+
+```bash
+kubectl -n paas delete secret paas-apex-tls
+kubectl -n kube-system delete secret wildcard-tls     # yalnızca Route 53 kurulumunda vardır
+kubectl get certificate -A                            # hepsi READY=True olmalı
+```
 
 ### kubeconfig
 
