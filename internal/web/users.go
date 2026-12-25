@@ -38,7 +38,8 @@ func (s *Server) checkTeam(w http.ResponseWriter, r *http.Request, teamID int64,
 }
 
 // opError renders a failed team or token operation; false when err is nil.
-func (s *Server) opError(w http.ResponseWriter, r *http.Request, err error, rerender func(int, string)) bool {
+// notFound says what the operation did not find.
+func (s *Server) opError(w http.ResponseWriter, r *http.Request, err error, notFound string, rerender func(int, string)) bool {
 	if err == nil {
 		return false
 	}
@@ -48,7 +49,7 @@ func (s *Server) opError(w http.ResponseWriter, r *http.Request, err error, rere
 	}
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		rerender(http.StatusNotFound, "Bulunamadı. Yeni üyenin bir GitHub hesabı olmalı.")
+		rerender(http.StatusNotFound, notFound)
 	case errors.Is(err, auth.ErrForbidden):
 		rerender(http.StatusForbidden, "Bunu yalnızca ekip sahipleri yapabilir.")
 	case errors.Is(err, store.ErrConflict):
@@ -119,7 +120,7 @@ func (s *Server) renderTeams(w http.ResponseWriter, r *http.Request, status int,
 func (s *Server) createTeam(w http.ResponseWriter, r *http.Request) {
 	slug, name := strings.TrimSpace(r.PostFormValue("slug")), strings.TrimSpace(r.PostFormValue("name"))
 	t, err := s.Auth.CreateTeam(r.Context(), me(r), slug, name)
-	if s.opError(w, r, err, func(status int, msg string) {
+	if s.opError(w, r, err, "Ekip bulunamadı.", func(status int, msg string) {
 		s.renderTeams(w, r, status, msg, map[string]string{"Slug": slug, "Name": name})
 	}) {
 		return
@@ -237,7 +238,7 @@ func (s *Server) setMember(w http.ResponseWriter, r *http.Request) {
 	login, role := strings.TrimSpace(r.PostFormValue("login")), r.PostFormValue("role")
 	change := r.PostFormValue("op") == "role"
 	u, err := s.Auth.SetMember(r.Context(), me(r), slug, login, role)
-	if s.opError(w, r, err, func(status int, msg string) {
+	if s.opError(w, r, err, noGitHubUser, func(status int, msg string) {
 		var invite map[string]string
 		if !change {
 			invite = map[string]string{"Login": login, "Role": role}
@@ -257,7 +258,7 @@ func (s *Server) setMember(w http.ResponseWriter, r *http.Request) {
 func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) {
 	slug, login := r.PathValue("slug"), r.PostFormValue("login")
 	err := s.Auth.RemoveMember(r.Context(), me(r), slug, login)
-	if s.opError(w, r, err, func(status int, msg string) { s.renderTeam(w, r, status, msg, nil) }) {
+	if s.opError(w, r, err, noMember, func(status int, msg string) { s.renderTeam(w, r, status, msg, nil) }) {
 		return
 	}
 	s.Log.Info("web: team member removed", "team", slug, "user", login, "by", me(r).Login)
@@ -340,7 +341,7 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 		days = n
 	}
 	t, plain, err := s.Auth.CreateToken(r.Context(), me(r), r.PostFormValue("name"), days)
-	if s.opError(w, r, err, func(status int, msg string) { s.renderTokens(w, r, status, msg, "", form) }) {
+	if s.opError(w, r, err, "Kullanıcı bulunamadı; çıkış yapıp yeniden giriş yap.", func(status int, msg string) { s.renderTokens(w, r, status, msg, "", form) }) {
 		return
 	}
 	s.Log.Info("web: api token created", "user", me(r).Login, "token", t.Prefix)
@@ -354,7 +355,7 @@ func (s *Server) revokeToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = s.Store.RevokeAPIToken(r.Context(), me(r).UserID, id)
-	if s.opError(w, r, err, func(status int, msg string) { s.renderTokens(w, r, status, msg, "", nil) }) {
+	if s.opError(w, r, err, noToken, func(status int, msg string) { s.renderTokens(w, r, status, msg, "", nil) }) {
 		return
 	}
 	s.Log.Info("web: api token revoked", "user", me(r).Login, "id", id)

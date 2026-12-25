@@ -56,6 +56,19 @@ func TestTeamPageUX(t *testing.T) {
 	}
 	mustContain(t, "bad login", body, `value="not valid!"`, "Geçersiz GitHub kullanıcı adı.")
 
+	// Not found says what was not found.
+	code, body, _ = form(f.owner, "/teams/web", "/teams/web/members/remove", url.Values{"login": {"nobody"}})
+	if code != http.StatusNotFound {
+		t.Fatalf("remove a stranger: %d", code)
+	}
+	mustContain(t, "remove a stranger", body, "Bu kişi ekipte değil")
+	code, body, _ = form(f.owner, "/tokens", "/tokens/revoke", url.Values{"id": {"999"}})
+	if code != http.StatusNotFound {
+		t.Fatalf("revoke a missing token: %d", code)
+	}
+	mustContain(t, "revoke a missing token", body, "Token bulunamadı")
+	mustNotContain(t, "revoke a missing token", body, "GitHub hesabı")
+
 	code, _, h = form(f.owner, "/teams/web", "/teams/web/members/remove", url.Values{"login": {"bob"}})
 	if code != http.StatusSeeOther || !strings.Contains(h.Get("Location"), "ok=member-removed") {
 		t.Fatalf("remove: %d %s", code, h.Get("Location"))
@@ -187,6 +200,28 @@ func TestNotificationsPageUX(t *testing.T) {
 	_, body, _ = f.viewer.get("/teams/web/notifications")
 	mustContain(t, "viewer", body, "Kanalları yönetmek için ekipte en az Üye rolü gerekir", "E-posta tercihlerim")
 	mustNotContain(t, "viewer", body, `id="new-channel"`)
+
+	// Without SMTP an e-mail channel is refused, and the page says so. The
+	// URL typed for another kind neither blocks the browser nor the server.
+	_, body, _ = f.owner.get("/teams/web/notifications")
+	mustContain(t, "no SMTP", body, "SMTP ayarlanana kadar e-posta kanalı kaydedilemez.", `name="url" type="text" inputmode="url"`)
+	mustNotContain(t, "no SMTP", body, "kanal kaydedilir ama")
+	email := url.Values{"name": {"ops"}, "kind": {"email"}, "url": {"hooks.slack"}, "recipients": {"ops@example.com"}, "events": {notify.DeploymentFailed}}
+	code, body, _ := form(f.owner, "/teams/web/notifications", "/teams/web/notifications", email)
+	if code != http.StatusBadRequest {
+		t.Fatalf("email without SMTP: %d", code)
+	}
+	mustContain(t, "email without SMTP", body, "E-posta kanalları için sunucuda SMTP ayarlı olmalı")
+	f.srv.Notifications = &notify.Service{Store: f.st, SMTPConfigured: true, Log: f.srv.Log}
+	if code, body, _ := form(f.owner, "/teams/web/notifications", "/teams/web/notifications", email); code != http.StatusSeeOther {
+		t.Fatalf("email with a leftover URL: %d\n%s", code, body)
+	}
+	f.srv.Notifications = nil
+	if chs, _ := f.st.ListNotificationChannels(context.Background(), f.teamID(t)); len(chs) != 1 || chs[0].Kind != store.ChannelEmail {
+		t.Fatalf("email channel: %+v", chs)
+	} else {
+		f.st.DeleteNotificationChannel(context.Background(), f.teamID(t), chs[0].ID)
+	}
 
 	// A created channel shows its card and last delivery after a test.
 	csrf := f.owner.csrf("/teams/web/notifications")

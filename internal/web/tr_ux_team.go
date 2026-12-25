@@ -11,7 +11,6 @@ import (
 func init() {
 	for k, v := range map[string]string{
 		"team":           "Ekip oluşturuldu. Şimdi üye ekleyebilir ya da GitHub'dan bir proje bağlayabilirsin.",
-		"member":         "Ekip üyeleri güncellendi.",
 		"member-added":   "Üye eklendi. GitHub ile giriş yaptığında ekibi ve projelerini görür.",
 		"member-role":    "Rol değiştirildi. Yeni yetkiler hemen geçerli.",
 		"member-removed": "Üye ekipten çıkarıldı; ekibin projelerine artık erişemez.",
@@ -23,6 +22,13 @@ func init() {
 	funcs["roledesc"] = func(r string) string { return roleDescriptions[r] }
 	funcs["planinfo"] = func(p string) string { return planDescriptions[p] }
 }
+
+// What a team or token operation did not find.
+const (
+	noGitHubUser = "Bu adla bir GitHub hesabı bulunamadı. Kullanıcı adının yazımını kontrol et."
+	noMember     = "Bu kişi ekipte değil; daha önce çıkarılmış olabilir."
+	noToken      = "Token bulunamadı; daha önce iptal edilmiş olabilir."
+)
 
 // roleDescriptions say in one line what each team role may do.
 var roleDescriptions = map[string]string{
