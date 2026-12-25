@@ -53,7 +53,8 @@ func scanDomain(row interface{ Scan(...any) error }) (Domain, error) {
 }
 
 // AddDomain registers a pending domain. The hostname must already be
-// validated and lowercase. A hostname is unique across all apps.
+// validated and lowercase. A hostname is unique across all apps; an entry of
+// another app that stayed unverified for two days gives way.
 func (s *Store) AddDomain(ctx context.Context, appID int64, hostname, token string) (Domain, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -70,6 +71,12 @@ func (s *Store) AddDomain(ctx context.Context, appID int64, hostname, token stri
 	}
 	if n >= MaxDomainsPerApp {
 		return Domain{}, ErrTooManyDomains
+	}
+	// A name somebody typed and never proved must not block its owner.
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM app_domains WHERE hostname = $1 AND app_id <> $2 AND status = 'pending'
+			AND verified_at IS NULL AND created_at < now() - interval '48 hours'`, hostname, appID); err != nil {
+		return Domain{}, err
 	}
 	var id int64
 	err = tx.QueryRowContext(ctx, `
