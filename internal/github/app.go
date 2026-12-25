@@ -65,6 +65,9 @@ type App struct {
 	// Installations is consulted before asking GitHub which installation
 	// covers a repository (optional).
 	Installations InstallationLookup
+	// Access keeps one team's app from reading a repository through another
+	// team's installation (optional).
+	Access RepoAccess
 	// api sends the requests; its Token is never set, every call passes the
 	// JWT or an installation token explicitly.
 	api *Client
@@ -220,9 +223,35 @@ func (a *App) forget(installationID int64) {
 	a.mu.Unlock()
 }
 
+// RepoAccess decides which credentials the app connected to a repository may
+// use. Anyone can type "owner/repo" into a new project, so the name alone
+// must not open a private repository the platform can read for others.
+type RepoAccess interface {
+	// MayUseInstallation: the installation belongs to the app's team.
+	MayUseInstallation(ctx context.Context, repo string, installationID int64) (bool, error)
+	// MayUseToken: the app's team may use the platform's own token.
+	MayUseToken(ctx context.Context, repo string) (bool, error)
+}
+
 // RepoInstallation returns the installation that covers repo: the one the
-// store recorded, else GitHub's answer. ErrNotInstalled when there is none.
+// store recorded, else GitHub's answer. ErrNotInstalled when there is none,
+// or when it belongs to another team than the app connected to repo.
 func (a *App) RepoInstallation(ctx context.Context, repo string) (int64, error) {
+	id, err := a.findInstallation(ctx, repo)
+	if err != nil || a.Access == nil {
+		return id, err
+	}
+	ok, err := a.Access.MayUseInstallation(ctx, repo, id)
+	if err != nil {
+		return 0, err
+	}
+	if !ok {
+		return 0, fmt.Errorf("%w: %s (the installation belongs to another team)", ErrNotInstalled, repo)
+	}
+	return id, nil
+}
+
+func (a *App) findInstallation(ctx context.Context, repo string) (int64, error) {
 	if err := checkRepo(repo); err != nil {
 		return 0, err
 	}
@@ -269,15 +298,35 @@ func (a *App) RepoToken(ctx context.Context, repo string) (string, error) {
 // repositories connected before the App keep working.
 type AppTokens struct {
 	App      *App
-	Fallback string
+	Fallback TokenSource
 }
 
 func (t AppTokens) RepoToken(ctx context.Context, repo string) (string, error) {
 	tok, err := t.App.RepoToken(ctx, repo)
 	if errors.Is(err, ErrNotInstalled) {
-		return t.Fallback, nil
+		if t.Fallback == nil {
+			return "", nil
+		}
+		return t.Fallback.RepoToken(ctx, repo)
 	}
 	return tok, err
+}
+
+// PlatformToken is the operator's personal access token, handed out only
+// for repositories Access allows; others are read anonymously.
+type PlatformToken struct {
+	Token  string
+	Access RepoAccess
+}
+
+func (t PlatformToken) RepoToken(ctx context.Context, repo string) (string, error) {
+	if t.Token == "" {
+		return "", nil
+	}
+	if ok, err := t.Access.MayUseToken(ctx, repo); err != nil || !ok {
+		return "", err
+	}
+	return t.Token, nil
 }
 
 // StaticToken is a TokenSource that returns the same token for every

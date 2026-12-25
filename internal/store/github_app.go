@@ -140,6 +140,60 @@ func (s *Store) InstallationForRepo(ctx context.Context, repo string) (int64, er
 	return id, err
 }
 
+// MayUseInstallation reports whether the app connected to repo may read it
+// through the installation: its team claimed the installation. Without an app
+// (an import, which checks the team itself) there is nobody to refuse.
+//
+// An installation nobody claimed proves nothing about the app's team. It
+// serves teams the operator vouches for: every team while sign-up is closed
+// (openSignup false), else those on the unlimited plan.
+func (s *Store) MayUseInstallation(ctx context.Context, repo string, installationID int64, openSignup bool) (bool, error) {
+	var ok bool
+	err := s.db.QueryRowContext(ctx, `
+		SELECT COALESCE(i.team_id = a.team_id, NOT $3 OR t.plan = 'unlimited')
+		FROM apps a JOIN teams t ON t.id = a.team_id
+		LEFT JOIN github_installations i ON i.id = $2
+		WHERE lower(a.repo_full_name) = lower($1) AND a.deleting_at IS NULL`, repo, installationID, openSignup).Scan(&ok)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil
+	}
+	return ok, err
+}
+
+// MayUsePlatformToken reports whether the app connected to repo may read it
+// with PAAS_GITHUB_TOKEN, which can open every private repository of the
+// operator: its team is vouched for (see MayUseInstallation) and no other
+// team's installation covers the repository.
+func (s *Store) MayUsePlatformToken(ctx context.Context, repo string, openSignup bool) (bool, error) {
+	var ok bool
+	err := s.db.QueryRowContext(ctx, `
+		SELECT (NOT $2 OR t.plan = 'unlimited') AND NOT `+repoOfOtherTeam+`
+		FROM apps a JOIN teams t ON t.id = a.team_id
+		WHERE lower(a.repo_full_name) = lower($1) AND a.deleting_at IS NULL`, repo, openSignup).Scan(&ok)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return ok, err
+}
+
+// repoOfOtherTeam: an installation claimed by a team other than a.team_id
+// grants the repository $1.
+const repoOfOtherTeam = `EXISTS (SELECT 1 FROM github_installation_repos r
+	JOIN github_installations i ON i.id = r.installation_id
+	WHERE lower(r.full_name) = lower($1) AND i.team_id <> a.team_id)`
+
+// RepoOfOtherTeam reports whether a team other than teamID connected repo
+// through the GitHub App and teamID did not: teamID may not claim it for a
+// project by typing its name.
+func (s *Store) RepoOfOtherTeam(ctx context.Context, repo string, teamID int64) (bool, error) {
+	var ok bool
+	err := s.db.QueryRowContext(ctx, `
+		SELECT COALESCE(bool_or(i.team_id <> $2), false) AND NOT COALESCE(bool_or(i.team_id = $2), false)
+		FROM github_installation_repos r JOIN github_installations i ON i.id = r.installation_id
+		WHERE lower(r.full_name) = lower($1)`, repo, teamID).Scan(&ok)
+	return ok, err
+}
+
 // ImportableRepos lists the repositories of the installations claimed by the
 // given teams, with the app already deployed from each (if any).
 func (s *Store) ImportableRepos(ctx context.Context, teamIDs []int64) ([]ImportableRepo, error) {

@@ -77,9 +77,14 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	access := repoAccess{st: st, openSignup: cfg.OpenSignup}
 	var repoTokens github.TokenSource
+	platformToken := github.PlatformToken{Token: cfg.GitHubToken, Access: access}
 	if ghApp != nil {
-		repoTokens = github.AppTokens{App: ghApp, Fallback: cfg.GitHubToken}
+		ghApp.Access = access
+		repoTokens = github.AppTokens{App: ghApp, Fallback: platformToken}
+	} else if cfg.GitHubToken != "" {
+		repoTokens = platformToken
 	}
 
 	pipeline, applier, err := newPipeline(cfg, st, repoTokens)
@@ -190,7 +195,7 @@ func run(log *slog.Logger) error {
 	}
 	if (cfg.GitHubToken != "" || ghApp != nil) && cfg.GitHubStatus {
 		client := github.New(cfg.GitHubAPIURL, cfg.GitHubToken, log)
-		client.Tokens = repoTokens // nil without the App: the token as before
+		client.Tokens = repoTokens
 		w.Notifier = &github.Notifier{
 			Client: client, PublicURL: cfg.PublicURL, Context: cfg.GitHubStatusContext, Log: log,
 		}
@@ -384,7 +389,7 @@ func retirerOf(p worker.Pipeline) worker.Retirer {
 }
 
 // newPipeline also returns the alias applier when the deployer has one.
-// repoTokens (the GitHub App) replaces PAAS_GITHUB_TOKEN for clones when set.
+// repoTokens gives each repository the credentials its team may use.
 func newPipeline(cfg config.Config, st *store.Store, repoTokens github.TokenSource) (worker.Pipeline, routing.Applier, error) {
 	dry := worker.DryRunPipeline{Registry: "registry.local", Step: 500 * time.Millisecond}
 	var p worker.Stages

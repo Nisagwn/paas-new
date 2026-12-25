@@ -18,6 +18,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -462,13 +463,13 @@ func TestRepoToken(t *testing.T) {
 	}
 
 	// AppTokens falls back to the personal token, or none.
-	if tok, err := (github.AppTokens{App: f.app, Fallback: "pat"}).RepoToken(ctx, "acme/other"); err != nil || tok != "pat" {
+	if tok, err := (github.AppTokens{App: f.app, Fallback: github.StaticToken("pat")}).RepoToken(ctx, "acme/other"); err != nil || tok != "pat" {
 		t.Fatalf("fallback: %q, %v", tok, err)
 	}
 	if tok, err := (github.AppTokens{App: f.app}).RepoToken(ctx, "acme/other"); err != nil || tok != "" {
 		t.Fatalf("no fallback: %q, %v", tok, err)
 	}
-	if tok, err := (github.AppTokens{App: f.app, Fallback: "pat"}).RepoToken(ctx, "acme/web"); err != nil || tok != "inst-7-1" {
+	if tok, err := (github.AppTokens{App: f.app, Fallback: github.StaticToken("pat")}).RepoToken(ctx, "acme/web"); err != nil || tok != "inst-7-1" {
 		t.Fatalf("installed: %q, %v", tok, err)
 	}
 }
@@ -547,5 +548,33 @@ func TestNotifierWithAppTokens(t *testing.T) {
 	}
 	if len(f.statusAuth) != 2 {
 		t.Fatalf("status sent without credentials: %q", f.statusAuth)
+	}
+}
+
+// accessList allows the installations and the token of the listed repos.
+type accessList struct{ installs, token []string }
+
+func (a accessList) MayUseInstallation(_ context.Context, repo string, _ int64) (bool, error) {
+	return slices.Contains(a.installs, repo), nil
+}
+
+func (a accessList) MayUseToken(_ context.Context, repo string) (bool, error) {
+	return slices.Contains(a.token, repo), nil
+}
+
+// An installation or token the app's team may not use is never handed out:
+// the repository is then read anonymously, so a private one stays closed.
+func TestRepoTokenAccess(t *testing.T) {
+	f := newFakeApp(t, mapLookup{"acme/own": 7, "acme/stolen": 7})
+	f.repoInstall["acme/live"] = 9 // known to GitHub only
+	access := accessList{installs: []string{"acme/own"}, token: []string{"ops/tool"}}
+	f.app.Access = access
+	tokens := github.AppTokens{App: f.app, Fallback: github.PlatformToken{Token: "pat", Access: access}}
+	for repo, want := range map[string]string{
+		"acme/own": "inst-7-1", "acme/stolen": "", "acme/live": "", "ops/tool": "pat", "ops/other": "",
+	} {
+		if tok, err := tokens.RepoToken(context.Background(), repo); err != nil || tok != want {
+			t.Errorf("%s: %q, %v; want %q", repo, tok, err, want)
+		}
 	}
 }

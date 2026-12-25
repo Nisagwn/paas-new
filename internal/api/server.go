@@ -309,6 +309,13 @@ func (s *Server) createApp(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
+	if other, err := s.Store.RepoOfOtherTeam(r.Context(), req.Repo, team.ID); err != nil {
+		s.internalError(w, err)
+		return
+	} else if other {
+		writeError(w, http.StatusForbidden, "this repository is connected by another team; import it with your own GitHub App installation")
+		return
+	}
 	defer s.Plans.Lock(team.ID)()
 	if err := s.Plans.CheckCreateApp(r.Context(), team.ID); planError(w, err) {
 		return

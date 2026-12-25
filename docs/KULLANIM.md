@@ -1288,6 +1288,12 @@ curl -s -H "$H" -d '{"repo":"acme/web"}' localhost:8080/api/apps/import
 her zamanki kurallarla verilir. Branch head'i okunamazsa uygulama yine oluşur, yanıtta `warning` döner ve
 ilk push deploy eder.
 
+**Kim hangi repoyu okuyabilir?** Proje eklerken repo adı elle yazılabildiği için ad tek başına yetki vermez. Bir
+kurulumun token'ı yalnız onu sahiplenen ekibin projelerinde kullanılır; başka ekibin bağladığı repo elle eklenemez
+(`403`). Kimsenin sahiplenmediği kurulumlar ve `PAAS_GITHUB_TOKEN`, herkese açık kayıt kapalıyken bütün ekiplere, açıkken
+yalnız `unlimited` planlı ekiplere hizmet eder. Diğer durumda repo anonim çekilir: açık repolar çalışır, private repolar
+"bulunamadı" hatası verir. Çözüm: kurulumu projenin ekibine bağla ya da projeyi kurulumun ekibinden içe aktar.
+
 **Eski yol:** `PAAS_GITHUB_TOKEN` (PAT) + repo başına el ile webhook, geliştirme ve App'siz kurulumlar için
 çalışmaya devam eder (bkz. [Gerçek GitHub'a bağlamak](#gerçek-githuba-bağlamak)). App yapılandırılmamışsa
 import sayfası bu yolu anlatır; arayüzdeki *New app* formu her iki durumda da kullanılabilir.

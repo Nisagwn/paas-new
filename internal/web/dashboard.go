@@ -255,6 +255,13 @@ func (s *Server) createApp(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
+	if other, err := s.Store.RepoOfOtherTeam(r.Context(), repo, team.ID); err != nil {
+		s.internalError(w, r, err)
+		return
+	} else if other {
+		fail(http.StatusForbidden, "Bu repo başka bir ekip tarafından bağlanmış. Erişimin varsa GitHub'dan içe aktararak ekle.", nil)
+		return
+	}
 	defer s.Plans.Lock(team.ID)()
 	if err := s.Plans.CheckCreateApp(r.Context(), team.ID); err != nil {
 		if status, msg, ok := limitError(err); ok {

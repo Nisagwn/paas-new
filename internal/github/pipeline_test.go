@@ -55,7 +55,7 @@ func TestWorkerUsesInstallationToken(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tokens := github.AppTokens{App: f.app, Fallback: "pat"}
+	tokens := github.AppTokens{App: f.app, Fallback: github.StaticToken("pat")}
 	client := github.New(f.srv.URL, "pat", nil)
 	client.Tokens = tokens
 	w := &worker.Worker{

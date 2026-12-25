@@ -20,7 +20,7 @@ func startCommentSync(ctx context.Context, cfg config.Config, st *store.Store, r
 		return nil
 	}
 	client := github.New(cfg.GitHubAPIURL, cfg.GitHubToken, log)
-	client.Tokens = repoTokens // nil without the App: the token as before
+	client.Tokens = repoTokens
 	cs := &github.CommentSync{Client: client, Store: st, PublicURL: cfg.PublicURL, Log: log}
 	wg.Add(1)
 	go func() {
