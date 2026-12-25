@@ -236,7 +236,11 @@ func run(log *slog.Logger) error {
 		deleter.Run(ctx)
 	}()
 	// Faz 22: managed databases; deployments wait for their copies.
-	dbs, err := startAddons(ctx, st, applier, log, &wg, notifications)
+	// During shutdown the loop goes on until the worker is done: a preview
+	// being deployed waits for its database copy, which only this loop makes.
+	addonsCtx, stopAddons := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopAddons()
+	dbs, err := startAddons(addonsCtx, st, applier, log, &wg, notifications)
 	if err != nil {
 		return err
 	}
@@ -251,7 +255,8 @@ func run(log *slog.Logger) error {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		w.Run(ctx)
+		defer stopAddons()
+		w.Run(ctx) // claims nothing after ctx; returns when its deployments are finished
 	}()
 	if router != nil {
 		wg.Add(1)
@@ -309,14 +314,7 @@ func run(log *slog.Logger) error {
 	}
 
 	log.Info("shutting down")
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Error("http shutdown", "err", err)
-	}
-	if activatorSrv != nil {
-		activatorSrv.Shutdown(shutdownCtx)
-	}
+	closeServers(log, httpGrace, srv, activatorSrv)
 	wg.Wait() // let in-flight deployments finish
 	return nil
 }
