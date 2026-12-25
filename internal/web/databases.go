@@ -236,6 +236,7 @@ func (s *Server) createDatabase(w http.ResponseWriter, r *http.Request) {
 	if req.Kind == store.AddonRedis {
 		req.PreviewMode = "" // the form's preview select applies to Postgres
 	}
+	defer s.Plans.Lock(app.TeamID)()
 	if s.planRefused(w, r, app, tabDatabases, s.Plans.CheckAddon(r.Context(), app.TeamID)) { // Faz 23
 		return
 	}

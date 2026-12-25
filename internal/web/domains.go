@@ -64,6 +64,7 @@ func (s *Server) addDomain(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	defer s.Plans.Lock(app.TeamID)()
 	if err := s.Plans.CheckDomain(r.Context(), app.TeamID); err != nil { // Faz 23
 		if status, msg, ok := limitError(err); ok {
 			s.domainsResponse(w, r, app, status, msg)
