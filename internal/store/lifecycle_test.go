@@ -127,11 +127,16 @@ func TestDeleteBranch(t *testing.T) {
 	app, _ := st.CreateApp(ctx, "blog", "nisagwn/blog", "main")
 
 	deploy(t, st, app, 1, "main")
-	old := deploy(t, st, app, 2, "feature")
-	head := deploy(t, st, app, 3, "feature")
-	// Production was rolled back to a preview deployment: it must survive.
-	if _, err := st.Rollback(ctx, app.ID, old.ID); err != nil {
+	// Production points at a deployment of the branch (older versions let a
+	// rollback do that): it must survive.
+	st.EnqueueDeployment(ctx, app.ID, sha(2), "feature", "")
+	old, _ := st.ClaimNext(ctx)
+	if err := st.MarkReady(ctx, old, []store.AliasSpec{{Hostname: "blog.paas.test", Kind: store.AliasProduction, Branch: "main"}}); err != nil {
 		t.Fatal(err)
+	}
+	head := deploy(t, st, app, 3, "feature")
+	if _, err := st.Rollback(ctx, app.ID, head.ID); !errors.Is(err, store.ErrPreview) {
+		t.Fatalf("rollback to a preview deployment: %v", err)
 	}
 	st.EnqueueDeployment(ctx, app.ID, sha(4), "feature", "")
 	building, _ := st.ClaimNext(ctx)

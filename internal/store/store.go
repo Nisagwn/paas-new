@@ -551,9 +551,13 @@ func (s *Store) MarkReadyWithRollout(ctx context.Context, d Deployment, aliases 
 	return rollout, tx.Commit()
 }
 
+// ErrPreview is returned by Rollback for a preview deployment.
+var ErrPreview = errors.New("deployment runs with the preview environment's variables")
+
 // Rollback points the app's production alias at an earlier ready deployment.
 // No rebuild happens: the old deployment is still running. Retired
-// deployments are gone from the cluster and return ErrRetired.
+// deployments are gone from the cluster and return ErrRetired; previews run
+// with preview variables and databases and return ErrPreview (promote them).
 func (s *Store) Rollback(ctx context.Context, appID, deploymentID int64) (Alias, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -563,9 +567,9 @@ func (s *Store) Rollback(ctx context.Context, appID, deploymentID int64) (Alias,
 
 	// FOR SHARE blocks a concurrent Retire of this row until the alias has
 	// moved, and Retire then sees the alias and keeps the deployment.
-	var status string
+	var status, target string
 	err = tx.QueryRowContext(ctx, `
-		SELECT status FROM deployments WHERE id = $1 AND app_id = $2 FOR SHARE`, deploymentID, appID).Scan(&status)
+		SELECT status, target FROM deployments WHERE id = $1 AND app_id = $2 FOR SHARE`, deploymentID, appID).Scan(&status, &target)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Alias{}, ErrNotFound
 	}
@@ -577,6 +581,9 @@ func (s *Store) Rollback(ctx context.Context, appID, deploymentID int64) (Alias,
 	}
 	if status != StatusReady {
 		return Alias{}, ErrNotReady
+	}
+	if target == EnvPreview {
+		return Alias{}, ErrPreview
 	}
 	var a Alias
 	err = tx.QueryRowContext(ctx, `

@@ -458,6 +458,8 @@ func (s *Server) rollback(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, store.ErrRetired):
 		writeError(w, http.StatusConflict,
 			"deployment is retired: its Kubernetes objects were removed; push the commit again to redeploy it")
+	case errors.Is(err, store.ErrPreview):
+		writeError(w, http.StatusConflict, "this is a preview deployment: promote it, so it runs with the production variables")
 	case errors.Is(err, store.ErrNotReady):
 		writeError(w, http.StatusConflict, "only ready deployments can receive production traffic")
 	case err != nil:

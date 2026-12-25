@@ -377,6 +377,9 @@ func (s *Server) rollback(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, store.ErrNotFound):
 		fail(http.StatusNotFound, "Bu projede böyle bir deploy ya da canlı adres yok.")
 		return
+	case errors.Is(err, store.ErrPreview):
+		fail(http.StatusConflict, reasonPreviewOnly)
+		return
 	case errors.Is(err, store.ErrNotReady):
 		fail(http.StatusConflict, "Yalnızca hazır bir deploy canlıya alınabilir.")
 		return
