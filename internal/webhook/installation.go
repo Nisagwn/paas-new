@@ -5,10 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"sync"
 	"time"
 
@@ -157,39 +155,8 @@ type Installations struct {
 	// maxDeliveries places; zero values take the defaults.
 	ReadTimeout, SlotWait time.Duration
 
-	once  sync.Once
-	slots chan struct{}
-}
-
-// acquire takes one of the places for buffered deliveries.
-func (h *Installations) acquire(ctx context.Context) bool {
-	h.once.Do(func() { h.slots = make(chan struct{}, maxDeliveries) })
-	wait := h.SlotWait
-	if wait <= 0 {
-		wait = deliverySlotWait
-	}
-	t := time.NewTimer(wait)
-	defer t.Stop()
-	select {
-	case h.slots <- struct{}{}:
-		return true
-	case <-t.C:
-	case <-ctx.Done():
-	}
-	return false
-}
-
-// limitRead bounds reading the body from now on. Only a complete body lifts
-// it: when a delivery is refused early, the server itself reads the rest
-// before it answers, and must not wait for a slow sender either.
-func (h *Installations) limitRead(w http.ResponseWriter) (lift func()) {
-	timeout := h.ReadTimeout
-	if timeout <= 0 {
-		timeout = deliveryReadTimeout
-	}
-	rc := http.NewResponseController(w)
-	rc.SetReadDeadline(time.Now().Add(timeout)) // unsupported by test recorders
-	return func() { rc.SetReadDeadline(time.Time{}) }
+	once       sync.Once
+	deliveries Deliveries
 }
 
 func (h *Installations) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -198,39 +165,11 @@ func (h *Installations) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.Next.ServeHTTP(w, r)
 		return
 	}
-	h.limitRead(w)
-	signature := r.Header.Get("X-Hub-Signature-256")
-	if h.Secret == "" || !WellFormedSignature(signature) {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": ErrBadSignature.Error()})
-		return
-	}
-	if r.ContentLength > maxBody {
-		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "payload too large"})
-		return
-	}
-	if !h.acquire(r.Context()) {
-		w.Header().Set("Retry-After", "10")
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "too many deliveries at once"})
-		return
-	}
-	defer func() { <-h.slots }()
-	lift := h.limitRead(w) // the wait above does not count
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
-	var tooLarge *http.MaxBytesError
-	switch {
-	case errors.As(err, &tooLarge):
-		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "payload too large"})
-		return
-	case errors.Is(err, os.ErrDeadlineExceeded):
-		writeJSON(w, http.StatusRequestTimeout, map[string]string{"error": "the payload took too long"})
-		return
-	case err != nil:
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "read payload"})
-		return
-	}
-	lift()
-	if err := VerifySignature(h.Secret, body, signature); err != nil {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+	h.once.Do(func() {
+		h.deliveries = Deliveries{MaxBody: maxBody, ReadTimeout: h.ReadTimeout, SlotWait: h.SlotWait}
+	})
+	body, ok := h.deliveries.Read(w, r, h.Secret)
+	if !ok {
 		return
 	}
 	result, err := HandleInstallationEvent(r.Context(), h.Store, event, body)

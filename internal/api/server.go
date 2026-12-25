@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -59,6 +60,9 @@ type Server struct {
 	UI http.Handler
 	// cookieless: no Sessions were given, so session cookies are ignored.
 	cookieless bool
+	// deliveries bounds the webhook bodies being read.
+	deliveries     webhook.Deliveries
+	deliveriesOnce sync.Once
 	// Stream tunes the SSE endpoints (tests shorten it).
 	Stream StreamTiming
 	// Cleanup is kicked after a branch deletion (cleanup.Collector); nil
@@ -627,13 +631,9 @@ func (s *Server) putEnv(w http.ResponseWriter, r *http.Request) {
 
 // githubWebhook turns a signed push delivery into a queued deployment.
 func (s *Server) githubWebhook(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxWebhookBody))
-	if err != nil {
-		writeError(w, http.StatusRequestEntityTooLarge, "payload too large")
-		return
-	}
-	if err := webhook.VerifySignature(s.WebhookSecret, body, r.Header.Get("X-Hub-Signature-256")); err != nil {
-		writeError(w, http.StatusUnauthorized, err.Error())
+	s.deliveriesOnce.Do(func() { s.deliveries.MaxBody = maxWebhookBody })
+	body, ok := s.deliveries.Read(w, r, s.WebhookSecret)
+	if !ok {
 		return
 	}
 
