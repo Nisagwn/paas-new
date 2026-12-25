@@ -583,6 +583,9 @@ func (s *Store) UpdateRollout(ctx context.Context, r Rollout, c RolloutChange) (
 		return r, err
 	}
 	defer tx.Rollback()
+	if err := lockProduction(ctx, tx, r.AppID); err != nil {
+		return r, err
+	}
 	cur, err := scanRollout(tx.QueryRowContext(ctx,
 		`SELECT `+rolloutCols+` FROM rollouts r JOIN apps a ON a.id = r.app_id WHERE r.id = $1 FOR UPDATE OF r`, r.ID))
 	if errors.Is(err, sql.ErrNoRows) {

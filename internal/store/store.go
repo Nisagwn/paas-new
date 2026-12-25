@@ -530,6 +530,9 @@ func (s *Store) MarkReadyWithRollout(ctx context.Context, d Deployment, aliases 
 		return nil, err
 	}
 	defer tx.Rollback()
+	if err := lockProduction(ctx, tx, d.AppID); err != nil {
+		return nil, err
+	}
 
 	var status string
 	if err := tx.QueryRowContext(ctx, `
@@ -568,6 +571,14 @@ func (s *Store) MarkReadyWithRollout(ctx context.Context, d Deployment, aliases 
 	return rollout, tx.Commit()
 }
 
+// lockProduction serializes the transactions that move an app's production
+// alias or its rollout. They touch the same rows in different orders and
+// would deadlock otherwise. Take it first.
+func lockProduction(ctx context.Context, tx *sql.Tx, appID int64) error {
+	_, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(727276, $1::int)`, appID)
+	return err
+}
+
 // ErrPreview is returned by Rollback for a preview deployment.
 var ErrPreview = errors.New("deployment runs with the preview environment's variables")
 
@@ -581,6 +592,9 @@ func (s *Store) Rollback(ctx context.Context, appID, deploymentID int64) (Alias,
 		return Alias{}, err
 	}
 	defer tx.Rollback()
+	if err := lockProduction(ctx, tx, appID); err != nil {
+		return Alias{}, err
+	}
 
 	// FOR SHARE blocks a concurrent Retire of this row until the alias has
 	// moved, and Retire then sees the alias and keeps the deployment.
