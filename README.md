@@ -88,7 +88,7 @@ cp .env.example .env                        # PowerShell: Copy-Item .env.example
 | `PAAS_GITHUB_WEBHOOK_SECRET` | `dev-webhook-secret` | Webhook HMAC imzasının sırrı; GitHub'daki (App ya da repo webhook'u) değerle aynı olmalı |
 | `PAAS_BUILDER` | `dryrun` | `dryrun` (taklit) · `docker` (yerel Docker) · `buildkit` (kümede `buildctl`) |
 | `PAAS_DEPLOYER` | `dryrun` | `dryrun` (taklit) · `kubernetes` |
-| `PAAS_PUBLIC_URL` | boş → `https://<PAAS_DOMAIN>` | Arayüzün dış adresi; yerelde **`http://localhost:8080`** yazın (bağlantılar ve GitHub girişi bunu kullanır) |
+| `PAAS_PUBLIC_URL` | `http://localhost:8080` | Arayüzün dış adresi (bağlantılar ve GitHub girişi bunu kullanır); boşsa `https://<PAAS_DOMAIN>` |
 | `PAAS_ENV_KEY` | boş | Ortam değişkenlerini şifreleyen anahtar (`go run ./cmd/paas-envkey` üretir); boşsa düz metin, yalnızca geliştirme |
 
 Sunucu `.env`'yi çalışma dizininden kendisi okur (ortamda tanımlı değişkenler önceliklidir).
