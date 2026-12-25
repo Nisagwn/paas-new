@@ -135,6 +135,9 @@ type appDetail struct {
 	DomainFlash string
 }
 
+// listedDeployments is how many of the newest deployments a project shows.
+const listedDeployments = 50
+
 // loadApp loads the {name} app and checks the caller's team role: viewer
 // for GET, member for POST. Apps of other teams look like missing ones.
 func (s *Server) loadApp(w http.ResponseWriter, r *http.Request) (store.App, bool) {
@@ -177,9 +180,18 @@ func (s *Server) appDetail(ctx context.Context, app store.App) (appDetail, error
 	if err != nil {
 		return v, err
 	}
-	deps, err := s.Store.ListDeployments(ctx, app.ID, 50)
+	deps, err := s.Store.ListDeployments(ctx, app.ID, listedDeployments)
 	if err != nil {
 		return v, err
+	}
+	// Production and the previews stay on the page however many newer
+	// deployments the list is full of.
+	if len(deps) == listedDeployments {
+		older, err := s.Store.AliasedDeployments(ctx, app.ID, deps[len(deps)-1].ID)
+		if err != nil {
+			return v, err
+		}
+		deps = append(deps, older...)
 	}
 	if v.Rollout, err = s.rolloutPanel(ctx, app); err != nil {
 		return v, err
