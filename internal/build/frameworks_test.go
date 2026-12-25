@@ -374,3 +374,37 @@ func TestRootDirSymlinkEscape(t *testing.T) {
 		t.Fatalf("dir = %q, %v", dir, err)
 	}
 }
+
+func TestPackageManagers(t *testing.T) {
+	app := func(manager string, files ...string) map[string]string {
+		m := map[string]string{"package.json": `{"packageManager":"` + manager + `","scripts":{"build":"tsc","start":"node a.js"}}`}
+		for _, f := range files {
+			m[f] = ""
+		}
+		return m
+	}
+	tests := []struct {
+		name      string
+		files     map[string]string
+		want, not []string
+	}{
+		{"yarn 1", app("yarn@1.22.22", "yarn.lock"),
+			[]string{"yarn install --frozen-lockfile", "target=/usr/local/share/.cache/yarn"}, []string{"corepack", "--immutable"}},
+		{"yarn 4 pinned", app("yarn@4.9.2", "yarn.lock"),
+			[]string{"corepack enable\nENV YARN_NODE_LINKER=node-modules\n", "COPY package.json yarn.lock ./",
+				"--mount=type=cache,target=/root/.yarn/berry yarn install --immutable", "RUN yarn run build", `CMD ["npm", "start"]`},
+			[]string{"--frozen-lockfile", "corepack prepare"}},
+		{"yarn 10 pinned", app("yarn@10.0.0", "yarn.lock"), []string{"yarn install --immutable"}, nil},
+		{"yarn berry by .yarnrc.yml", app("", "yarn.lock", ".yarnrc.yml"),
+			[]string{"corepack prepare yarn@4 --activate", "COPY . .\nRUN --mount=type=cache,target=/root/.yarn/berry yarn install --immutable"}, nil},
+		{"yarn berry without a lockfile", app("yarn@4.9.2"), []string{"yarn install\n"}, []string{"--immutable"}},
+		{"bun", app("", "bun.lock"),
+			[]string{"FROM node:22-alpine AS build", "COPY --from=" + bunImage + " /usr/local/bin/bun /usr/local/bin/bun",
+				"COPY package.json bun.lock ./", "target=/root/.bun/install/cache bun install --frozen-lockfile", "RUN bun run build"}, nil},
+		{"old bun lockfile", app("", "bun.lockb"), []string{"COPY package.json bun.lockb ./"}, nil},
+		{"another lockfile beats bun's", app("", "bun.lock", "package-lock.json"), []string{"npm ci"}, []string{"bun"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkPlan(t, tt.files, Options{}, "Node.js", tt.want, tt.not) })
+	}
+}
