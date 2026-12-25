@@ -555,7 +555,18 @@ func (c *Controller) restore(ctx context.Context, a store.Addon, b store.AddonBa
 		return err
 	}
 	switch {
+	case job.Exists && b.RestoreStatus == store.BackupPending:
+		// The name depends on the backup only, so this Job is left over from
+		// an earlier restore (stopped between saving its result and deleting
+		// it), or this restore's own, started right before a crash. They look
+		// the same and the first one's result would pass for this request's:
+		// start over. A restore is one transaction, so stopping it is safe.
+		return c.Cluster.DeleteAddonJob(ctx, a, name)
 	case !job.Exists && b.RestoreStatus == store.BackupPending:
+		// The pod of a deleted Job may still be restoring.
+		if busy, err := c.Cluster.AddonJobPods(ctx, a, name); err != nil || busy {
+			return err
+		}
 		if err := c.Cluster.StartRestore(ctx, a, b); err != nil {
 			return err
 		}
@@ -570,7 +581,7 @@ func (c *Controller) restore(ctx context.Context, a store.Addon, b store.AddonBa
 		if err := c.Store.SetRestoreStatus(ctx, b.ID, store.BackupFailed, lastLines(job.Message)); err != nil {
 			return err
 		}
-		c.notifyFailure(ctx, a, notify.AddonRestore, lastLines(job.Message), name)
+		c.notifyFailure(ctx, a, notify.AddonRestore, lastLines(job.Message), restoreKey(name, b))
 	default:
 		c.Log.Info("addon restored", "app", a.AppName, "addon", a.Name, "backup", b.ID)
 		if err := c.Store.SetRestoreStatus(ctx, b.ID, store.BackupSucceeded, ""); err != nil {
@@ -578,6 +589,15 @@ func (c *Controller) restore(ctx context.Context, a store.Addon, b store.AddonBa
 		}
 	}
 	return c.Cluster.DeleteAddonJob(ctx, a, name)
+}
+
+// restoreKey identifies one restore of a backup, so the failure of a later
+// one is reported as well.
+func restoreKey(job string, b store.AddonBackup) string {
+	if b.RestoreStartedAt == nil {
+		return job
+	}
+	return job + ":" + strconv.FormatInt(b.RestoreStartedAt.UnixMicro(), 36)
 }
 
 // ---- dry run ----

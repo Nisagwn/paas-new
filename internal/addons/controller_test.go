@@ -510,6 +510,58 @@ func TestBackupsAndRestore(t *testing.T) {
 	}
 }
 
+// The result of an earlier restore whose Job was never deleted (a crash)
+// must not pass for the result of a second restore of the same backup.
+func TestRestoreAgainAfterLeftoverJob(t *testing.T) {
+	f := setup(t, true)
+	f.fc.ready = true
+	a := f.create(store.AddonPostgres, "db", store.PreviewCopy)
+	f.pass()
+	a = f.addon("db")
+	m, err := f.st.CreateManualBackup(f.ctx, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.pass()
+	f.fc.finish(t, m.Job, true, `{"file":"`+m.Job+`.dump","size":1,"kept":["`+m.Job+`.dump"]}`)
+	f.pass()
+	job := deploy.RestoreJobName(a, m)
+	status := func() string {
+		t.Helper()
+		b, err := f.st.GetAddonBackup(f.ctx, a.ID, m.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.RestoreStatus
+	}
+
+	// The first restore succeeded; the crash left its Job behind.
+	f.fc.start(job)
+	f.fc.finish(t, job, true, "==> restored")
+	f.fc.pods[job] = true
+	if _, err := f.st.RequestRestore(f.ctx, a, m.ID, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	f.pass()
+	if s := status(); s != store.BackupPending || f.fc.has(job) {
+		t.Fatalf("after the first pass: %s, job %v; want pending and the old job deleted", s, f.fc.has(job))
+	}
+	f.pass() // the old pod is still terminating
+	if s := status(); s != store.BackupPending || f.fc.has(job) {
+		t.Fatalf("started next to the old pod: %s", s)
+	}
+	delete(f.fc.pods, job)
+	f.pass()
+	if s := status(); s != store.BackupRunning || !f.fc.has(job) {
+		t.Fatalf("second restore not started: %s", s)
+	}
+	f.fc.finish(t, job, true, "==> restored")
+	f.pass()
+	if s := status(); s != store.BackupSucceeded || f.fc.has(job) {
+		t.Fatalf("second restore: %s, job left %v", s, f.fc.has(job))
+	}
+}
+
 func TestDryRun(t *testing.T) {
 	f := setup(t, false)
 	a := f.create(store.AddonPostgres, "db", store.PreviewCopy)
