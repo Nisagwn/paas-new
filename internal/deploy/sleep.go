@@ -24,7 +24,6 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
-	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -54,6 +53,9 @@ type Workload struct {
 	Available       int32
 	// Sleeping: scaled to zero, or woken but not yet switched back.
 	Sleeping bool
+	// AtActivator: requests may legitimately reach the activator, because
+	// the workload sleeps or slept until a moment ago. Only Backend sets it.
+	AtActivator bool
 	// MetricKey names the Service in Traefik's metrics.
 	MetricKey string
 }
@@ -198,39 +200,32 @@ func (k *Kubernetes) RepointActivator(ctx context.Context) error {
 }
 
 // Backend finds the workload serving host, the way the ingress controller
-// does: through the Ingress rule for host and the Service it points at.
+// does: through the Ingress rule for host and the Service it points at. It
+// is cheap enough to be called for every request (routes.go).
 func (k *Kubernetes) Backend(ctx context.Context, host string) (Workload, error) {
 	host = strings.ToLower(host)
-	names, err := k.AppNamespaces(ctx)
-	if err != nil {
-		return Workload{}, err
-	}
-	var ingresses []networkingv1.Ingress
-	for _, ns := range names {
-		list, err := k.client.NetworkingV1().Ingresses(ns).List(ctx, metav1.ListOptions{
-			LabelSelector: LabelManagedBy + "=" + ManagedBy,
-		})
-		if err != nil {
-			return Workload{}, fmt.Errorf("ingresses %s: %w", ns, err)
+	return k.backends.do(ctx, host, backendTTL, func(ctx context.Context) (Workload, error) {
+		return k.backend(ctx, host)
+	})
+}
+
+func (k *Kubernetes) backend(ctx context.Context, host string) (Workload, error) {
+	if ref, ok := k.routes.get(host); ok {
+		w, err := k.routeWorkload(ctx, ref, host)
+		if !errors.Is(err, errStaleRoute) {
+			return w, err
 		}
-		ingresses = append(ingresses, list.Items...)
+		k.routes.forget(host, ref)
 	}
-	for _, ing := range ingresses {
-		for _, r := range ing.Spec.Rules {
-			if !strings.EqualFold(r.Host, host) || r.HTTP == nil {
-				continue
-			}
-			for _, p := range r.HTTP.Paths {
-				if p.Backend.Service == nil {
-					continue
-				}
-				dep, err := k.managedDeployment(ctx, ing.Namespace, p.Backend.Service.Name)
-				if err != nil {
-					return Workload{}, err
-				}
-				return workloadOf(dep), nil
-			}
+	lerr := k.routes.refresh(ctx, k.listRoutes)
+	if ref, ok := k.routes.get(host); ok {
+		w, err := k.routeWorkload(ctx, ref, host)
+		if !errors.Is(err, errStaleRoute) {
+			return w, err
 		}
+	}
+	if lerr != nil {
+		return Workload{}, lerr // the host may be in the part that failed
 	}
 	return Workload{}, fmt.Errorf("no route for host %q: %w", host, ErrNotFound)
 }
@@ -238,8 +233,15 @@ func (k *Kubernetes) Backend(ctx context.Context, host string) (Workload, error)
 // ErrNotFound is returned for hosts and deployments paas does not serve.
 var ErrNotFound = errors.New("not found")
 
-// PodAddr returns host:port of a ready pod of the deployment.
+// PodAddr returns host:port of a ready pod of the deployment. All requests
+// held for one wake ask at the same time, so they share the answer.
 func (k *Kubernetes) PodAddr(ctx context.Context, ns, name string) (string, error) {
+	return k.podAddrs.do(ctx, ns+"/"+name, backendTTL, func(ctx context.Context) (string, error) {
+		return k.podAddr(ctx, ns, name)
+	})
+}
+
+func (k *Kubernetes) podAddr(ctx context.Context, ns, name string) (string, error) {
 	dep, err := k.managedDeployment(ctx, ns, name)
 	if err != nil {
 		return "", err
@@ -281,7 +283,9 @@ func (k *Kubernetes) updateDeployment(ctx context.Context, ns, name string, muta
 		if !mutate(d) {
 			return nil
 		}
-		_, err = dc.Update(ctx, d, metav1.UpdateOptions{})
+		if _, err = dc.Update(ctx, d, metav1.UpdateOptions{}); err == nil {
+			k.workloadChanged()
+		}
 		return err
 	})
 }
@@ -328,6 +332,8 @@ func (k *Kubernetes) pointAtActivator(ctx context.Context, dep *appsv1.Deploymen
 		}); err != nil {
 		return fmt.Errorf("activator endpoints %s/%s: %w", dep.Namespace, want.Name, err)
 	}
+	k.handovers.mark(dep.Namespace + "/" + dep.Name)
+	k.workloadChanged()
 	if err := k.setServiceSelector(ctx, dep.Namespace, dep.Name, nil); err != nil {
 		return err
 	}
@@ -376,6 +382,10 @@ func (k *Kubernetes) deleteActivatorSlice(ctx context.Context, ns, svc string) e
 	err := k.client.DiscoveryV1().EndpointSlices(ns).Delete(ctx, activatorSliceName(svc), metav1.DeleteOptions{})
 	if err != nil && !apierrors.IsNotFound(err) {
 		return fmt.Errorf("delete activator endpoints %s/%s: %w", ns, activatorSliceName(svc), err)
+	}
+	if err == nil {
+		k.handovers.mark(ns + "/" + svc)
+		k.workloadChanged()
 	}
 	return nil
 }

@@ -85,7 +85,7 @@ func (k *Kubernetes) applyIngress(ctx context.Context, want *networkingv1.Ingres
 	if err := k.protectIngress(ctx, want); err != nil {
 		return nil, err
 	}
-	return apply(ctx, k.client.NetworkingV1().Ingresses(want.Namespace), want.Name, want,
+	ing, err := apply(ctx, k.client.NetworkingV1().Ingresses(want.Namespace), want.Name, want,
 		func(have *networkingv1.Ingress) bool {
 			if equality.Semantic.DeepEqual(have.Spec, want.Spec) &&
 				equality.Semantic.DeepEqual(have.Labels, want.Labels) &&
@@ -95,6 +95,11 @@ func (k *Kubernetes) applyIngress(ctx context.Context, want *networkingv1.Ingres
 			have.Spec, have.Labels, have.Annotations = want.Spec, want.Labels, want.Annotations
 			return true
 		})
+	if err == nil {
+		k.routes.learn(want)
+		k.backends.reset()
+	}
+	return ing, err
 }
 
 // ensureDeploymentIngress serves the immutable <sha7>-<app>.<domain> URL.

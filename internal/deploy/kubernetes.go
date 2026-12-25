@@ -144,6 +144,12 @@ type Kubernetes struct {
 	// (optional; see DomainCertificate).
 	Certificates dynamic.Interface
 
+	// What the activator's lookups remember (routes.go).
+	routes    hostRoutes
+	handovers handovers
+	backends  memo[Workload]
+	podAddrs  memo[string]
+
 	// Processes provides process sets (Faz 20, processes.go). New takes it
 	// from env when env implements it; nil deploys the web process only.
 	Processes ProcessSource
