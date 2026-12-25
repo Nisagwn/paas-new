@@ -105,6 +105,9 @@ func (a *Activator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "waking up", http.StatusServiceUnavailable)
 		return
 	}
+	if r.ContentLength != 0 {
+		a.limitRead(w)
+	}
 	leave, ok := a.limits.wait(a.maxWaiting())
 	if !ok {
 		a.busy(w)

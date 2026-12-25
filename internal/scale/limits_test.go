@@ -144,23 +144,38 @@ func TestActivatorChunkedBody(t *testing.T) {
 func TestActivatorSlowBody(t *testing.T) {
 	e := newEnv(t, false)
 	a, srv := limitedActivator(t, e, echo, func(a *Activator) { a.BodyTimeout = 300 * time.Millisecond })
-	conn, err := net.Dial("tcp", strings.TrimPrefix(srv.URL, "http://"))
-	if err != nil {
-		t.Fatal(err)
+	send := func(host string, length int) net.Conn {
+		conn, err := net.Dial("tcp", strings.TrimPrefix(srv.URL, "http://"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.Close() })
+		conn.SetDeadline(time.Now().Add(5 * time.Second))
+		fmt.Fprintf(conn, "POST / HTTP/1.1\r\nHost: %s\r\nContent-Length: %d\r\n\r\nabc", host, length)
+		return conn
 	}
-	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(5 * time.Second))
-	fmt.Fprintf(conn, "POST / HTTP/1.1\r\nHost: %s\r\nContent-Length: 9000000\r\n\r\nabc", prevHost)
+	status := func(conn net.Conn) int {
+		t.Helper()
+		resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode
+	}
+	conn := send(prevHost, 9_000_000)
 	waitFor(t, "body started", func() bool { _, b := a.limits.now(); return b > 0 })
 	if _, b := a.limits.now(); b > minChunk {
 		t.Fatalf("%d bytes taken for 3 received", b)
 	}
-	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
-	if err != nil {
-		t.Fatal(err)
+	if code := status(conn); code != http.StatusRequestTimeout {
+		t.Fatalf("status %d, want 408", code)
 	}
-	if resp.StatusCode != http.StatusRequestTimeout {
-		t.Fatalf("status %d, want 408", resp.StatusCode)
+	// Short enough for the server to read the rest itself before it answers.
+	if code := status(send(prevHost, 1000)); code != http.StatusRequestTimeout {
+		t.Fatalf("short body: %d, want 408", code)
+	}
+	if code := status(send("unknown.paas.test", 1000)); code != http.StatusNotFound {
+		t.Fatalf("refused early: %d, want 404", code)
 	}
 	if e.cluster.wakes.Load() != 0 {
 		t.Fatal("woken for an incomplete request")

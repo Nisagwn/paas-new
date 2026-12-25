@@ -113,6 +113,15 @@ func (a *Activator) busy(w http.ResponseWriter) {
 	http.Error(w, "too many requests are waiting for deployments to wake up, try again shortly", http.StatusServiceUnavailable)
 }
 
+// limitRead bounds reading the request's body from now on. Only a complete
+// body lifts it: when a request is refused early, the server itself reads
+// the rest before it answers, and must not wait for a slow client either.
+func (a *Activator) limitRead(w http.ResponseWriter) (lift func()) {
+	rc := http.NewResponseController(w)
+	rc.SetReadDeadline(time.Now().Add(a.bodyTimeout())) // unsupported by test recorders
+	return func() { rc.SetReadDeadline(time.Time{}) }
+}
+
 // readBody holds r's body in memory: the request may be sent more than
 // once. The caller must drop the returned body.
 func (a *Activator) readBody(w http.ResponseWriter, r *http.Request) (*heldBody, error) {
@@ -124,11 +133,7 @@ func (a *Activator) readBody(w http.ResponseWriter, r *http.Request) (*heldBody,
 		b.drop()
 		return nil, errTooLarge
 	}
-	// ResponseRecorder and the like have no deadlines; servers do. It must
-	// not outlive the body: the server reads on to notice a closed client.
-	rc := http.NewResponseController(w)
-	rc.SetReadDeadline(time.Now().Add(a.bodyTimeout()))
-	defer rc.SetReadDeadline(time.Time{})
+	lift := a.limitRead(w)
 
 	for next := int64(minChunk); ; next = min(next*2, maxChunk) {
 		size := min(next, MaxBody+1-b.size)
@@ -136,6 +141,7 @@ func (a *Activator) readBody(w http.ResponseWriter, r *http.Request) (*heldBody,
 			size = min(size, r.ContentLength-b.size)
 		}
 		if size == 0 {
+			lift()
 			return b, nil // Content-Length bytes read
 		}
 		if !a.limits.take(size, a.maxBuffered()) {
@@ -154,6 +160,7 @@ func (a *Activator) readBody(w http.ResponseWriter, r *http.Request) (*heldBody,
 			b.drop()
 			return nil, errTooLarge
 		case err == io.EOF:
+			lift()
 			return b, nil
 		case err != nil:
 			b.drop()
