@@ -203,9 +203,6 @@ func newConn(c net.Conn, br *bufio.Reader, server bool) *Conn {
 	return &Conn{conn: c, br: br, server: server}
 }
 
-// NetConn returns the underlying connection.
-func (c *Conn) NetConn() net.Conn { return c.conn }
-
 // RemoteAddr is the peer's address.
 func (c *Conn) RemoteAddr() net.Addr { return c.conn.RemoteAddr() }
 
