@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"html"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -274,24 +273,12 @@ func (g *Guard) LoginURL(app, rawURL string) string {
 
 // ---- password attempts ----
 
-// ClientKey identifies a client for the password limit: the first
-// X-Forwarded-For entry (set by Traefik), else the peer address.
-func ClientKey(r *http.Request) string {
-	if f := r.Header.Get("X-Forwarded-For"); f != "" {
-		first, _, _ := strings.Cut(f, ",")
-		return strings.TrimSpace(first)
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
-}
-
 // ErrTooManyAttempts: the client typed a wrong password too often.
 var ErrTooManyAttempts = errors.New("too many wrong passwords; try again later")
 
-// CheckPassword checks a password typed for app p by client. Wrong
+// CheckPassword checks a password typed for app p by client (its IP, from
+// ratelimit.Set.ClientIP: a header the visitor can write must not decide
+// whose attempts are counted). Wrong
 // passwords count against the client; at the limit every attempt is
 // refused with ErrTooManyAttempts until the window ends.
 func (g *Guard) CheckPassword(p store.Protection, client, password string) (bool, error) {

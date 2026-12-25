@@ -332,14 +332,15 @@ func (s *Server) protectPassword(w http.ResponseWriter, r *http.Request) {
 	signIn := "/login?next=" + url.QueryEscape(retry)
 	_, err := s.Auth.Session(r)
 	signedIn := err == nil
-	ok, err = s.Protect.CheckPassword(p, protect.ClientKey(r), r.PostFormValue("password"))
+	client := s.Limits.ClientIP(r)
+	ok, err = s.Protect.CheckPassword(p, client, r.PostFormValue("password"))
 	if errors.Is(err, protect.ErrTooManyAttempts) {
-		s.Log.Warn("protect: password attempts limited", "app", app.Name, "client", protect.ClientKey(r))
+		s.Log.Warn("protect: password attempts limited", "app", app.Name, "client", client)
 		s.renderProtectLogin(w, r, http.StatusTooManyRequests, app, target, signIn, signedIn, err.Error())
 		return
 	}
 	if !ok {
-		s.Log.Warn("protect: wrong password", "app", app.Name, "client", protect.ClientKey(r))
+		s.Log.Warn("protect: wrong password", "app", app.Name, "client", client)
 		s.renderProtectLogin(w, r, http.StatusUnauthorized, app, target, signIn, signedIn, "Şifre yanlış.")
 		return
 	}
