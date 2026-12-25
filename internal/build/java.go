@@ -2,6 +2,7 @@ package build
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -35,7 +36,10 @@ type javaBuild struct {
 	prefetch string // goal that resolves dependencies
 	build    string
 	out      string // where the jars land
+	modules  bool   // several modules: jars land in */<out> too
 }
+
+var gradleInclude = regexp.MustCompile(`(?m)^\s*include(Build)?\b`)
 
 func detectJavaBuild(dir, tool string) javaBuild {
 	var b javaBuild
@@ -43,6 +47,8 @@ func detectJavaBuild(dir, tool string) javaBuild {
 		b = javaBuild{image: mavenImage, cache: "/root/.m2", run: "mvn -B",
 			prefetch: "dependency:go-offline", build: "-DskipTests package", out: "target"}
 		b.files = []string{"pom.xml"}
+		pom, _ := readFile(dir, "pom.xml")
+		b.modules = strings.Contains(string(pom), "<module>") || strings.Contains(string(pom), "<subproject>")
 		if exists(dir, "mvnw") {
 			b.image, b.wrapper, b.run = javaJDKImage, "mvnw", "./mvnw -B"
 			b.files = append(b.files, "mvnw")
@@ -57,6 +63,11 @@ func detectJavaBuild(dir, tool string) javaBuild {
 			b.files = append(b.files, f)
 		}
 	}
+	for _, f := range []string{"settings.gradle", "settings.gradle.kts"} {
+		settings, _ := readFile(dir, f)
+		b.modules = b.modules || gradleInclude.Match(settings)
+	}
+	b.modules = b.modules || exists(dir, "buildSrc") || exists(dir, "gradle", "libs.versions.toml")
 	if exists(dir, "gradlew") {
 		b.image, b.wrapper, b.run = javaJDKImage, "gradlew", "./gradlew --no-daemon"
 		b.files = append(b.files, "gradlew")
@@ -85,16 +96,23 @@ func detectJava(dir string, o Options) (Plan, error) {
 		df.WriteString("ENV GRADLE_USER_HOME=/root/.gradle\n")
 	}
 	df.WriteString("WORKDIR /src\n")
-	// Build files first, so dependency resolution is cached until they change.
-	for _, d := range b.dirs {
-		if exists(dir, d) {
-			fmt.Fprintf(&df, "COPY %s %s/\n", d, d)
+	if !b.modules {
+		// Build files first, so dependency resolution is cached until they change.
+		for _, d := range b.dirs {
+			if exists(dir, d) {
+				fmt.Fprintf(&df, "COPY %s %s/\n", d, d)
+			}
 		}
+		fmt.Fprintf(&df, "COPY %s ./\n", strings.Join(b.files, " "))
+		df.WriteString(fixWrapper)
 	}
-	fmt.Fprintf(&df, "COPY %s ./\n", strings.Join(b.files, " "))
-	df.WriteString(fixWrapper)
 	how := ""
-	if o.InstallCommand != "" {
+	if b.modules && o.InstallCommand == "" {
+		// Modules depend on each other, which the prefetch goals cannot resolve
+		// before the build; the cache mount still keeps the downloads.
+		df.WriteString("COPY . .\n")
+		df.WriteString(fixWrapper)
+	} else if o.InstallCommand != "" {
 		// A custom install step may need any file of the project.
 		df.WriteString("COPY . .\n")
 		df.WriteString(fixWrapper)
@@ -111,16 +129,24 @@ func detectJava(dir string, o Options) (Plan, error) {
 	} else {
 		fmt.Fprintf(&df, "RUN %s %s %s\n", mount, b.run, b.build)
 	}
-	fmt.Fprintf(&df, `RUN jar=$(ls -S %[1]s/*.jar 2>/dev/null | grep -Ev '(-sources|-javadoc|-tests|-plain)\.jar$|/original-[^/]*$' | head -n 1); \
+	jars := b.out + "/*.jar"
+	if b.modules {
+		jars += " */" + jars + " */*/" + jars
+	}
+	fmt.Fprintf(&df, `RUN jar=$(ls -S %[2]s 2>/dev/null | grep -Ev '(-sources|-javadoc|-tests|-plain)\.jar$|/original-[^/]*$' | head -n 1); \
     if [ -z "$jar" ]; then echo "the build produced no runnable jar in %[1]s/" >&2; exit 1; fi; \
     echo "running $jar"; cp "$jar" /app.jar
-`, b.out)
+`, b.out, jars)
 
 	fmt.Fprintf(&df, "FROM %s\nWORKDIR /app\nCOPY --from=build /app.jar /app/app.jar\n", javaJREImage)
 	cmd := fmt.Sprintf("CMD [%q, %q, %q]\n", "java", "-jar", "/app/app.jar")
 	if start, startHow := startCommand(dir, o); start != "" {
 		// Start commands name the jar by its build path.
-		fmt.Fprintf(&df, "COPY --from=build /src/%[1]s/ /app/%[1]s/\n", b.out)
+		if b.modules {
+			df.WriteString("COPY --from=build /src/ /app/\n")
+		} else {
+			fmt.Fprintf(&df, "COPY --from=build /src/%[1]s/ /app/%[1]s/\n", b.out)
+		}
 		cmd, how = shellCmd(start), how+startHow
 	} else {
 		how += "java -jar"

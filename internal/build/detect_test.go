@@ -396,3 +396,65 @@ func TestDetectUnsafeManifest(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// Installs that read more than the manifests get the whole source first.
+func TestSourceBeforeInstall(t *testing.T) {
+	node := func(file, body string) map[string]string {
+		return map[string]string{"package.json": `{"scripts":{"start":"node a.js"}}`, file: body}
+	}
+	nodePkg := func(rest string) map[string]string {
+		return map[string]string{"package.json": `{"main":"a.js",` + rest + `}`}
+	}
+	python := func(reqs string) map[string]string {
+		return map[string]string{"requirements.txt": reqs, "main.py": "", "base.txt": ""}
+	}
+	gomod := func(rest string) map[string]string {
+		return map[string]string{"go.mod": "module x\n" + rest, "main.go": "package main\n"}
+	}
+	tests := []struct {
+		name    string
+		files   map[string]string
+		install string
+		source  bool
+	}{
+		{"plain npm", node("x.txt", ""), "npm install", false},
+		{"pnpm workspace", node("pnpm-workspace.yaml", ""), "npm install", true},
+		{".npmrc", node(".npmrc", ""), "npm install", true},
+		{"patches", node("patches/a.patch", ""), "npm install", true},
+		{"npm workspaces", nodePkg(`"workspaces":["packages/*"]`), "npm install", true},
+		{"no workspaces", nodePkg(`"workspaces":null`), "npm install", false},
+		{"postinstall", nodePkg(`"scripts":{"postinstall":"prisma generate"}`), "npm install", true},
+		{"file dependency", nodePkg(`"dependencies":{"lib":"file:./lib"}`), "npm install", true},
+		{"registry dependency", nodePkg(`"dependencies":{"lib":"^1.0.0"}`), "npm install", false},
+		{"requirements", python("flask==3.0 # see ./docs\n--index-url https://pypi.org/simple\n"), "pip install -r", false},
+		{"requirements -r", python("-r base.txt\n"), "pip install -r", true},
+		{"requirements -c", python("flask\n-c base.txt\n"), "pip install -r", true},
+		{"requirements -e", python("-e .\n"), "pip install -r", true},
+		{"requirements path", python("./lib\n"), "pip install -r", true},
+		{"uv workspace", map[string]string{"pyproject.toml": "[tool.uv.sources]\nlib = { workspace = true }\n", "uv.lock": "", "main.py": ""}, "uv sync", true},
+		{"go", gomod("replace a => b v1.0.0\n"), "go mod download", false},
+		{"go local replace", gomod("replace (\n\ta => ./a\n)\n"), "go mod download", true},
+		{"ruby", map[string]string{"Gemfile": "gem 'puma'\n", "config.ru": ""}, "bundle install", false},
+		{"ruby path gem", map[string]string{"Gemfile": "gem 'puma'\ngem 'x', path: 'x'\n", "config.ru": ""}, "bundle install", true},
+		{"maven modules", map[string]string{"pom.xml": "<modules><module>web</module></modules>"}, "package", true},
+		{"gradle projects", map[string]string{"build.gradle": "", "settings.gradle": "include 'web'\n"}, "assemble", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			plan, err := Detect(writeTree(t, tt.files))
+			if err != nil {
+				t.Fatal(err)
+			}
+			source, install := strings.Index(plan.Dockerfile, "COPY . .\n"), strings.Index(plan.Dockerfile, tt.install)
+			if source < 0 || install < 0 || (source < install) != tt.source {
+				t.Errorf("source copied before %q = %v, want %v:\n%s", tt.install, source < install, tt.source, plan.Dockerfile)
+			}
+		})
+	}
+	// Module jars are found below the root, and the prefetch that cannot
+	// resolve sibling modules is left out.
+	plan, _ := Detect(writeTree(t, map[string]string{"pom.xml": "<module>web</module>"}))
+	if !strings.Contains(plan.Dockerfile, "ls -S target/*.jar */target/*.jar") || strings.Contains(plan.Dockerfile, "go-offline") {
+		t.Errorf("maven modules:\n%s", plan.Dockerfile)
+	}
+}

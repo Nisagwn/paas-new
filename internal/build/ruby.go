@@ -11,7 +11,9 @@ const defaultRubyVersion = "3.3"
 
 var (
 	gemfileRuby = regexp.MustCompile(`(?m)^\s*ruby\s+['"](\d+\.\d+)`)
-	rubyVersion = regexp.MustCompile(`(\d+\.\d+)`)
+	// Gemfiles that read other files: gemspec, path gems, ruby file: ".ruby-version".
+	gemfileLocal = regexp.MustCompile(`(?m)^[^#\n]*(\bgemspec\b|\beval_gemfile\b|\bpath:|:path\s*=>|\bpath\s+['"]|\bfile:)`)
+	rubyVersion  = regexp.MustCompile(`(\d+\.\d+)`)
 )
 
 // detectRuby builds with the full ruby image (compilers and -dev headers for
@@ -32,7 +34,8 @@ func detectRuby(dir string, o Options) (Plan, error) {
 	}
 
 	manifests := "Gemfile"
-	gems, _ := readFile(dir, "Gemfile")
+	gemfile, _ := readFile(dir, "Gemfile")
+	gems := gemfile
 	if lock, err := readFile(dir, "Gemfile.lock"); err == nil {
 		manifests += " Gemfile.lock"
 		gems = lock
@@ -77,6 +80,9 @@ func detectRuby(dir string, o Options) (Plan, error) {
 		// A custom install step may need any file of the project.
 		df.WriteString("COPY . .\n")
 		fmt.Fprintf(&df, "RUN --mount=type=cache,target=/root/.bundle/cache %s\n", o.InstallCommand)
+	} else if gemfileLocal.Match(gemfile) {
+		df.WriteString("COPY . .\n")
+		df.WriteString("RUN --mount=type=cache,target=/root/.bundle/cache bundle install --jobs 4\n")
 	} else {
 		// Manifests first, so the bundle layer is cached until dependencies change.
 		fmt.Fprintf(&df, "COPY %s ./\n", manifests)

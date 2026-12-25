@@ -227,6 +227,9 @@ EXPOSE %d
 
 const defaultGoVersion = "1.24"
 
+// goLocalReplace matches "replace x => ./y".
+var goLocalReplace = regexp.MustCompile(`=>\s*"?\.{1,2}/`)
+
 var goDirective = regexp.MustCompile(`(?m)^\s*go\s+(\d+\.\d+)`)
 
 // detectGo builds a static binary and runs it on distroless. A build command
@@ -267,6 +270,9 @@ func detectGo(dir string, o Options) (Plan, error) {
 		// A custom install step may need any file of the project.
 		df.WriteString("COPY . .\n")
 		fmt.Fprintf(&df, "RUN --mount=type=cache,target=/go/pkg/mod %s\n", o.InstallCommand)
+	} else if goLocalReplace.Match(mod) || exists(dir, "go.work") {
+		// Local modules are part of the source.
+		df.WriteString("COPY . .\nRUN --mount=type=cache,target=/go/pkg/mod go mod download\n")
 	} else {
 		fmt.Fprintf(&df, "COPY %s ./\n", manifests)
 		df.WriteString("RUN --mount=type=cache,target=/go/pkg/mod go mod download\n")
