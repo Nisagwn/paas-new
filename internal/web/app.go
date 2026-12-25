@@ -128,11 +128,13 @@ type appDetail struct {
 	// project_ux.go: Genel's hero and entry points (O), the Deploy'lar
 	// filters (F); success messages of the htmx env and domain cards and
 	// the bulk .env text kept after an error.
-	O           *overviewUX
-	F           *deployFilter
-	EnvFlash    string
-	EnvBulk     string
-	DomainFlash string
+	O        *overviewUX
+	F        *deployFilter
+	EnvFlash string
+	// EnvEncrypted: values are stored encrypted (PAAS_ENV_KEY is set).
+	EnvEncrypted bool
+	EnvBulk      string
+	DomainFlash  string
 }
 
 // listedDeployments is how many of the newest deployments a project shows.
@@ -162,7 +164,7 @@ func (s *Server) loadApp(w http.ResponseWriter, r *http.Request) (store.App, boo
 
 func (s *Server) appDetail(ctx context.Context, app store.App) (appDetail, error) {
 	v := appDetail{App: app, ProductionURL: naming.URL(s.Scheme, naming.ProductionHost(app.Name, s.Domain)),
-		Frameworks: build.Frameworks, HooksWork: s.GitHubApp != nil}
+		Frameworks: build.Frameworks, HooksWork: s.GitHubApp != nil, EnvEncrypted: s.Store.EnvEncrypted()}
 	me, _ := auth.From(ctx)
 	role, err := s.Auth.TeamRole(ctx, me, app.TeamID)
 	if err != nil {

@@ -237,7 +237,7 @@
     </form>
   </details>
   {{end}}
-  <p class="muted small" style="margin-bottom:0">Değerler şifreli saklanır, bir daha gösterilmez ve bir sonraki deploy'da geçerli olur. En özel olan kazanır: Tümü &lt; Production / Önizleme &lt; Önizleme + branch.</p>
+  <p class="muted small" style="margin-bottom:0">Değerler {{if .Data.EnvEncrypted}}şifreli saklanır, {{end}}bir daha gösterilmez ve bir sonraki deploy'da geçerli olur. En özel olan kazanır: Tümü &lt; Production / Önizleme &lt; Önizleme + branch.</p>
 </div>
 {{end}}
 

@@ -118,7 +118,7 @@ textarea { font-family: var(--mono); font-size: 13px; resize: vertical; }
 
 <section class="set-sec" id="env" aria-labelledby="env-h">
   <h2 id="env-h">Ortam değişkenleri <span class="muted small" style="font-weight:400">· {{len .Data.EnvKeys}} değişken</span></h2>
-  <p class="sub small">API anahtarları, veritabanı adresleri gibi gizli değerler; build ve çalışma sırasında uygulamana verilir. Production ve önizlemeler için ayrı değer verebilirsin.</p>
+  <p class="sub small">API anahtarları, veritabanı adresleri gibi gizli değerler; uygulamana çalışırken verilir. Build sırasında okunan değerleri (<span class="mono">NEXT_PUBLIC_…</span>, <span class="mono">VITE_…</span>) repoda bir <span class="mono">.env.production</span> dosyasına yaz. Production ve önizlemeler için ayrı değer verebilirsin.</p>
   {{template "env" .}}
 </section>
 
