@@ -145,6 +145,16 @@ var messages = map[string]string{
 	"an app can have at most 20 custom domains":                             "Bir projeye en fazla 20 alan adı eklenebilir.",
 	"recommended: routes traffic to the platform and verifies the domain":   "Önerilen: trafiği platforma yönlendirir ve alan adını doğrular.",
 	"domain verification is not running":                                    "Alan adı doğrulama şu an çalışmıyor.",
+	"no CNAME record":                                                       "CNAME kaydı yok",
+	"no longer served (grace period ended)":                                 "ek süre doldu, artık yayında değil",
+	"no such host":                                                          "böyle bir kayıt yok",
+	"i/o timeout":                                                           "DNS sunucusu zamanında yanıt vermedi",
+	"context deadline exceeded":                                             "süre doldu",
+	"server misbehaving":                                                    "DNS sunucusu hata verdi",
+	"no answer from DNS server":                                             "DNS sunucusundan yanıt gelmedi",
+	"connection refused":                                                    "bağlantı reddedildi",
+	"certificate not created yet":                                           "sertifika henüz oluşturulmadı",
+	"certificate is being issued":                                           "sertifika hazırlanıyor",
 	"waiting for the first production deployment":                           "İlk canlı deploy bekleniyor.",
 	// github.go.
 	"import from GitHub": "GitHub'dan içe aktar",
@@ -221,6 +231,10 @@ var patterns = []struct {
 	re *regexp.Regexp
 	tr string
 }{
+	// internal/domains: the outcome of a check.
+	{regexp.MustCompile(`^CNAME points to (\S+), not (\S+)$`), "CNAME %s adresini gösteriyor, %s olmalı"},
+	{regexp.MustCompile(`^TXT (\S+) does not contain the verification token$`), "TXT %s doğrulama değerini içermiyor"},
+	{regexp.MustCompile(`^still served until (\d{4})-(\d\d)-(\d\d) (\d\d:\d\d) UTC$`), "%[3]s.%[2]s.%[1]s %[4]s UTC'ye kadar yayında kalır"},
 	// Faz 26: notification channels.
 	{regexp.MustCompile(`^invalid email address (.+)$`), "Geçersiz e-posta adresi: %s."},
 	{regexp.MustCompile(`^app (.+) is not an app of this team$`), "%s bu ekibin projesi değil."},
@@ -245,10 +259,32 @@ var patterns = []struct {
 	{regexp.MustCompile(`(?i)^invalid label (".*"): use 1-63 letters, digits and '-', not at either end$`), "Geçersiz alan adı parçası %s: 1-63 harf, rakam ve '-' kullan; '-' başta ya da sonda olamaz."},
 	{regexp.MustCompile(`(?i)^hostnames under (.+) belong to the platform$`), "%s altındaki adlar platforma ait."},
 	{regexp.MustCompile(`(?i)^(.+) is already added to an app$`), "%s zaten bir projeye eklenmiş."},
-	{regexp.MustCompile(`(?i)^waiting for the certificate: (.+)$`), "Sertifika bekleniyor: %s."},
 	{regexp.MustCompile(`(?i)^this repository is already deployed as app (.+)$`), "Bu repo zaten %s projesi olarak ekli."},
 	{regexp.MustCompile(`(?i)^alternative for apex domains: verifies ownership; then point an A \(or ALIAS\) record at the address of (.+)$`), "Kök alan adı için: sahipliği doğrular; sonra bir A (ya da ALIAS) kaydını %s adresine yönlendir."},
 	{regexp.MustCompile(`(?i)^gitHub authorized a different account than the one signed in here\. Sign in to GitHub as (@\S+) and try again$`), "GitHub burada giriş yapandan farklı bir hesabı onayladı. GitHub'a %s olarak giriş yapıp tekrar dene."},
+}
+
+// wrapped are messages that end with another message or a cause; that last
+// part is translated too.
+var wrapped = []struct {
+	re *regexp.Regexp
+	tr string
+}{
+	// internal/domains: the outcome of a check.
+	{regexp.MustCompile(`^CNAME lookup: (.+)$`), "CNAME sorgusu: %s"},
+	{regexp.MustCompile(`^TXT (\S+): (.+)$`), "TXT %s: %s"},
+	{regexp.MustCompile(`^routing failed \(retried\): (.+)$`), "Yönlendirme uygulanamadı, tekrar denenecek: %s"},
+	{regexp.MustCompile(`^certificate status unknown: (.+)$`), "Sertifika durumu okunamadı: %s"},
+	{regexp.MustCompile(`(?i)^waiting for the certificate: (.+)$`), "Sertifika bekleniyor: %s"},
+	// internal/addons and internal/deploy: state of a database.
+	{regexp.MustCompile(`^not ready after ([^:]+): (.*)$`), "%s içinde hazır olmadı: %s"},
+	{regexp.MustCompile(`^reading pods: (.+)$`), "Pod'lar okunamadı: %s"},
+	{regexp.MustCompile(`^volume (\S+) could not grow from (\S+) to ([^:]+): (.+)$`), "%s diski %s boyutundan %s boyutuna büyütülemedi: %s"},
+	{regexp.MustCompile(`^password rotation failed: (.*)$`), "Şifre yenilenemedi: %s"},
+	{regexp.MustCompile(`^dropping the database failed \(retried\): (.*)$`), "Veritabanı silinemedi, tekrar denenecek: %s"},
+	{regexp.MustCompile(`^the job ran out of time: (.+)$`), "İş süresinde bitmedi: %s"},
+	// internal/api: process state.
+	{regexp.MustCompile(`^reading the cluster state failed: (.+)$`), "Küme durumu okunamadı: %s"},
 }
 
 // norm lowercases the first letter and drops a final period, so "Team not
@@ -282,6 +318,28 @@ func tr(s string) string {
 				}
 			}
 			return fmt.Sprintf(p.tr, args...)
+		}
+	}
+	// Compound messages: "no CNAME record; still served until …" and the
+	// joined last lines of a job.
+	for _, sep := range []string{"; ", " ⏎ "} {
+		if parts := strings.Split(s, sep); len(parts) > 1 {
+			for i, part := range parts {
+				if t := tr(part); t != part {
+					parts[i] = strings.TrimSuffix(t, ".")
+				}
+			}
+			return strings.Join(parts, sep)
+		}
+	}
+	for _, p := range wrapped {
+		if m := p.re.FindStringSubmatch(s); m != nil {
+			args := make([]any, len(m)-1)
+			for i, g := range m[1:] {
+				args[i] = g
+			}
+			args[len(args)-1] = strings.TrimSuffix(tr(m[len(m)-1]), ".")
+			return strings.TrimSuffix(fmt.Sprintf(p.tr, args...), ": ")
 		}
 	}
 	return s

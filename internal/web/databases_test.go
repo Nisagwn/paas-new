@@ -131,6 +131,14 @@ func TestDatabasesTab(t *testing.T) {
 	if b, _ := u.st.GetAddonBackup(ctx, db.ID, backups[0].ID); b.RestoreStatus != store.BackupPending || b.RestoreBy != "admin" {
 		t.Fatalf("restore row: %+v", b)
 	}
+	// Failures are explained in Turkish.
+	u.st.SetRestoreStatus(ctx, backups[0].ID, store.BackupFailed, "the restore job disappeared")
+	u.st.SetAddonState(ctx, db.ID, store.AddonReady, "waiting for the pod to be created")
+	_, body, _ = u.get("/apps/blog/databases")
+	mustContain(t, "failures", body, "Geri yükleme işi kümede kayboldu", "pod&#39;un oluşturulması bekleniyor")
+	mustNotContain(t, "failures", body, "disappeared", "waiting for")
+	u.st.SetRestoreStatus(ctx, backups[0].ID, store.BackupPending, "")
+	u.st.SetAddonState(ctx, db.ID, store.AddonReady, "")
 	if _, body, _ := u.get("/apps/blog/databases"); !strings.Contains(body, "2.0 KiB") || !strings.Contains(body, "Geri yükleme: Sırada") {
 		t.Error("backup list")
 	}

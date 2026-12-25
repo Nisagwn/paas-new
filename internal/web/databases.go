@@ -59,6 +59,13 @@ var addonMessages = map[string]string{
 	"name must be 1-20 characters: lowercase letters, digits and '-', starting with a letter": "Ad 1-20 karakter olmalı: a-z harfleri, rakamlar ve '-'; harfle başlamalı.",
 	`preview_mode must be "copy", "empty" or "shared"`:                                        "Önizleme modu kopya, boş ya da paylaşımlı olmalı.",
 	`a Redis add-on is shared by previews: preview_mode must be "shared"`:                     "Redis önizlemelerle paylaşılır; önizleme modu \"Production'ı paylaş\" olmalı.",
+	// The state of an add-on, its copies and backups (internal/addons).
+	"waiting for the pod to be created":                       "pod'un oluşturulması bekleniyor",
+	"the copy job failed":                                     "Kopyalama başarısız oldu.",
+	"the copy job disappeared repeatedly":                     "Kopyalama işi kümede birkaç kez kayboldu; “Kopyayı yenile” ile tekrar dene.",
+	"the backup job disappeared":                              "Yedekleme işi kümede kayboldu; yeniden yedekle.",
+	"the restore job disappeared":                             "Geri yükleme işi kümede kayboldu; veritabanını kontrol edip tekrar dene.",
+	"Job was active longer than specified deadline":           "izin verilen süre aşıldı",
 	"invalid add-on":                                          "Geçersiz eklenti.",
 	"invalid add-on settings":                                 "Geçersiz eklenti ayarı.",
 	"the add-on is being deleted":                             "Eklenti siliniyor.",

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nisagwn/paas/internal/auth"
 	"github.com/nisagwn/paas/internal/domains"
@@ -18,12 +19,18 @@ import (
 	"github.com/nisagwn/paas/internal/web"
 )
 
-func setupDomains(t *testing.T) *ui {
+type domainUI struct {
+	*ui
+	checks *domains.Verifier
+}
+
+func setupDomains(t *testing.T) *domainUI {
 	st := testdb.Open(t)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	checks := &domains.Verifier{Store: st, Domain: "paas.test", Mode: domains.ModeSkip, Log: log}
 	s := &web.Server{
 		Store: st, Sessions: auth.New(token), Domain: "paas.test", Log: log,
-		Domains: &domains.Verifier{Store: st, Domain: "paas.test", Mode: domains.ModeSkip, Log: log},
+		Domains: checks,
 	}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
@@ -31,7 +38,7 @@ func setupDomains(t *testing.T) *ui {
 	client := &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}
-	return &ui{t: t, st: st, srv: srv, client: client}
+	return &domainUI{ui: &ui{t: t, st: st, srv: srv, client: client}, checks: checks}
 }
 
 func TestDomainForms(t *testing.T) {
@@ -80,6 +87,20 @@ func TestDomainForms(t *testing.T) {
 			t.Errorf("app page lacks %q", want)
 		}
 	}
+
+	// A new domain is checked every minute, one pending for a day every hour;
+	// the reasons are in Turkish.
+	d.Status, d.Routed, d.VerifiedAt, d.VerifiedBy = store.DomainPending, false, nil, ""
+	d.Error = "no CNAME record; TXT _paas-challenge.www.example.com: no such host"
+	if _, err := u.st.SaveDomainCheck(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	_, body, _ = u.get("/apps/blog/settings")
+	mustContain(t, "pending domain", body, "CNAME kaydı yok; TXT _paas-challenge.www.example.com: böyle bir kayıt yok", "her dakika kontrol edilir")
+	u.checks.Now = func() time.Time { return time.Now().Add(25 * time.Hour) }
+	_, body, _ = u.get("/apps/blog/settings")
+	mustContain(t, "old pending domain", body, "saatte bir kontrol edilir")
+	mustNotContain(t, "old pending domain", body, "her dakika")
 
 	// htmx gets the fragment back.
 	req, _ := http.NewRequest("POST", u.srv.URL+"/apps/blog/domains/verify",

@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -20,9 +21,15 @@ import (
 )
 
 // procCluster fakes the deployer's process side.
-type procCluster struct{ runs []string }
+type procCluster struct {
+	runs []string
+	err  error
+}
 
 func (c *procCluster) ProcessStatus(context.Context, store.Deployment) (process.Status, error) {
+	if c.err != nil {
+		return process.Status{}, c.err
+	}
 	return process.Status{
 		Web:     &process.ReplicaStatus{Desired: 1, Ready: 1, State: "running"},
 		Workers: map[string]process.ReplicaStatus{"queue": {Desired: 2, Ready: 2, State: "running"}},
@@ -128,6 +135,13 @@ func TestProcessesSection(t *testing.T) {
 		!strings.Contains(body, "nope&#34; adlı bir zamanlanmış iş yok") {
 		t.Errorf("unknown cron: %d\n%s", code, body)
 	}
+
+	// An unreadable cluster is explained in Turkish.
+	cluster.err = errors.New("pods: boom")
+	if _, body, _ := u.get("/apps/blog/processes"); !strings.Contains(body, "Küme durumu okunamadı: pods: boom") || strings.Contains(body, "cluster state") {
+		t.Errorf("unreadable cluster:\n%s", body)
+	}
+	cluster.err = nil
 
 	// The deployment page offers the processes in its runtime log.
 	if _, body, _ := u.get(fmt.Sprintf("/deployments/%d", d.ID)); !strings.Contains(body, `id="rt-process"`) ||

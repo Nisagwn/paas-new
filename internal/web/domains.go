@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/nisagwn/paas/internal/api"
 	"github.com/nisagwn/paas/internal/store"
@@ -24,6 +26,37 @@ func (s *Server) domainViews(ctx context.Context, app store.App) ([]api.DomainVi
 		out = append(out, api.NewDomainView(d, s.Domain, s.Scheme))
 	}
 	return out, nil
+}
+
+// domainChecks says per hostname how often the running verifier checks it
+// (domains.Verifier.CheckEvery); empty when nothing checks in the background.
+func (s *Server) domainChecks(list []api.DomainView) map[string]string {
+	c, ok := s.Domains.(interface {
+		CheckEvery(store.Domain) time.Duration
+	})
+	if !ok {
+		return nil
+	}
+	out := map[string]string{}
+	for _, d := range list {
+		out[d.Hostname] = every(c.CheckEvery(d.Domain))
+	}
+	return out
+}
+
+// every formats a repeat interval: "her dakika", "5 dakikada bir", "saatte bir".
+func every(d time.Duration) string {
+	switch {
+	case d == time.Minute:
+		return "her dakika"
+	case d == time.Hour:
+		return "saatte bir"
+	case d%time.Hour == 0:
+		return fmt.Sprintf("%d saatte bir", d/time.Hour)
+	case d%time.Minute == 0:
+		return fmt.Sprintf("%d dakikada bir", d/time.Minute)
+	}
+	return fmt.Sprintf("%.0f saniyede bir", d.Seconds())
 }
 
 func (s *Server) addDomain(w http.ResponseWriter, r *http.Request) {

@@ -86,6 +86,7 @@ type appDetail struct {
 	Active        bool // something is in progress: the table polls
 	HasProduction bool
 	Domains       []api.DomainView
+	DomainChecks  map[string]string // hostname → how often it is checked
 	// Faz 13: the caller's role on the app's team; CanWrite = member+.
 	Team     store.Team
 	Role     string
@@ -279,6 +280,7 @@ func (s *Server) appDetail(ctx context.Context, app store.App) (appDetail, error
 		}
 	}
 	v.Domains, err = s.domainViews(ctx, app)
+	v.DomainChecks = s.domainChecks(v.Domains)
 	return v, err
 }
 

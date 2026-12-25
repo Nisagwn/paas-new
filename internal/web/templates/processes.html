@@ -14,7 +14,7 @@
   <p class="muted small" style="margin-top:0">
     Canlı deploy <a class="mono" href="/deployments/{{$v.DeploymentID}}">#{{$v.DeploymentID}}</a> ·
     tanım: {{if $v.Source}}<span class="mono">{{$v.Source}}</span>{{else}}yok (yalnızca web){{end}}
-    {{with $v.StatusError}}<br><span style="color:var(--err)">Küme durumu okunamadı: {{.}}</span>{{end}}
+    {{with $v.StatusError}}<br><span style="color:var(--err)">{{tr .}}</span>{{end}}
   </p>
   <table>
     <thead><tr><th>Süreç</th><th class="hide-sm">Komut</th><th>Kopya</th><th>Durum</th><th></th></tr></thead>

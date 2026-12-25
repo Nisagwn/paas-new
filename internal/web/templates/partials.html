@@ -275,7 +275,7 @@
     </div>
     {{with .Error}}<div class="small" style="color:var(--err)">{{tr .}}</div>{{end}}
     {{if ne .Status "active"}}
-    <p class="small muted" style="margin:8px 0 4px">Alan adı sağlayıcında bu DNS kayıtlarından birini oluştur; kontrol her dakika yapılır.</p>
+    <p class="small muted" style="margin:8px 0 4px">Alan adı sağlayıcında bu DNS kayıtlarından birini oluştur{{with index $.Data.DomainChecks .Hostname}}; {{.}} kontrol edilir{{end}}.{{if $.Data.CanWrite}} Beklemek istemezsen “Şimdi kontrol et”e bas.{{end}}</p>
     <table class="small">
       <thead><tr><th>Tür</th><th>Ad</th><th>Değer</th><th class="hide-sm"></th></tr></thead>
       <tbody>

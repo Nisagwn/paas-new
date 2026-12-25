@@ -122,20 +122,29 @@ func (v *Verifier) CheckDue(ctx context.Context) int {
 	return failed
 }
 
+// CheckEvery is how often d is checked in its current state; the UI shows it.
+func (v *Verifier) CheckEvery(d store.Domain) time.Duration {
+	if v.slow(d) {
+		return orDefault(v.Recheck, time.Hour)
+	}
+	return orDefault(v.Interval, time.Minute)
+}
+
+func (v *Verifier) slow(d store.Domain) bool {
+	return d.Status == store.DomainActive ||
+		d.Status == store.DomainPending && v.now().Sub(d.CreatedAt) > 24*time.Hour
+}
+
 func (v *Verifier) due(d store.Domain) bool {
 	if d.LastCheckedAt == nil {
 		return true
 	}
-	since := v.now().Sub(*d.LastCheckedAt)
-	recheck := orDefault(v.Recheck, time.Hour)
-	switch {
-	case d.Status == store.DomainActive:
-		return since >= recheck
-	case d.Status == store.DomainPending && v.now().Sub(d.CreatedAt) > 24*time.Hour:
-		return since >= recheck
+	every := v.CheckEvery(d)
+	if !v.slow(d) {
+		// Checked every tick; the margin absorbs ticker jitter.
+		every = every * 9 / 10
 	}
-	// Checked every tick; the margin absorbs ticker jitter.
-	return since >= orDefault(v.Interval, time.Minute)*9/10
+	return v.now().Sub(*d.LastCheckedAt) >= every
 }
 
 // Check verifies one domain now, stores the outcome and syncs the app's

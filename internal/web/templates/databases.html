@@ -44,7 +44,7 @@
           <td><span class="tag">{{.Branch}}</span>{{if eq .Mode "empty"}} <span class="muted small">boş</span>{{end}}</td>
           <td class="hide-sm mono small">{{.Database}}</td>
           <td><span class="badge {{dbclass .Status}}">{{dbstate .Status}}</span>
-            {{with .Error}}<div class="small" style="color:var(--err)">{{.}}</div>{{end}}
+            {{with .Error}}<div class="small" style="color:var(--err)">{{tr .}}</div>{{end}}
             {{with .Warning}}<div class="small" style="color:var(--warn)">{{warningtr .}}</div>{{end}}</td>
           <td class="hide-sm small">{{with .SnapshotAt}}<span title="{{time .}}">{{ago .}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
           <td class="hide-sm small">{{humanbytes .SizeBytes}}</td>
@@ -80,9 +80,9 @@
           <td class="small">{{with .FinishedAt}}<span title="{{time .}}">{{ago .}}</span>{{else}}{{with .StartedAt}}{{ago .}}{{else}}{{ago .CreatedAt}}{{end}}{{end}}
             <span class="muted">· {{if eq .Trigger "manual"}}elle{{else}}günlük{{end}}</span></td>
           <td><span class="badge {{dbclass .Status}}">{{dbstate .Status}}</span>
-            {{with .Error}}<div class="small" style="color:var(--err)">{{.}}</div>{{end}}
+            {{with .Error}}<div class="small" style="color:var(--err)">{{tr .}}</div>{{end}}
             {{with .RestoreStatus}}<div class="small">Geri yükleme: {{dbstate .}}</div>{{end}}
-            {{with .RestoreError}}<div class="small" style="color:var(--err)">{{.}}</div>{{end}}</td>
+            {{with .RestoreError}}<div class="small" style="color:var(--err)">{{tr .}}</div>{{end}}</td>
           <td class="hide-sm small">{{humanbytes .SizeBytes}}</td>
           <td style="text-align:right">
             {{if and $write (eq .Status "succeeded")}}

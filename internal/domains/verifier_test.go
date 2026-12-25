@@ -221,6 +221,30 @@ func TestVerifyByTXTAndApexCNAME(t *testing.T) {
 	}
 }
 
+// A new domain is checked every Interval, one still pending after a day (and
+// an active one) every Recheck.
+func TestCheckEvery(t *testing.T) {
+	c := &clock{t: time.Now()}
+	v := &domains.Verifier{Now: c.now}
+	fresh, old := c.t.Add(-time.Hour), c.t.Add(-25*time.Hour)
+	for _, tc := range []struct {
+		status  string
+		created time.Time
+		want    time.Duration
+	}{
+		{store.DomainPending, fresh, time.Minute}, {store.DomainPending, old, time.Hour},
+		{store.DomainVerified, old, time.Minute}, {store.DomainError, old, time.Minute}, {store.DomainActive, fresh, time.Hour},
+	} {
+		if got := v.CheckEvery(store.Domain{Status: tc.status, CreatedAt: tc.created}); got != tc.want {
+			t.Errorf("%s created %v ago: every %v, want %v", tc.status, c.t.Sub(tc.created), got, tc.want)
+		}
+	}
+	v.Interval, v.Recheck = 5*time.Minute, 2*time.Hour
+	if v.CheckEvery(store.Domain{Status: store.DomainError}) != 5*time.Minute || v.CheckEvery(store.Domain{Status: store.DomainActive}) != 2*time.Hour {
+		t.Error("configured intervals are ignored")
+	}
+}
+
 func TestSkipModeAndNoProduction(t *testing.T) {
 	st := testdb.Open(t)
 	ctx := context.Background()

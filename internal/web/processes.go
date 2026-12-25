@@ -52,6 +52,8 @@ var processMessages = map[string]string{
 	"a run of this cron job is still active":                                                                 "Bu işin önceki çalışması hâlâ sürüyor.",
 	"the cron job is not in the cluster; redeploy the production deployment":                                 "Bu iş kümede yok; canlı deploy'u yeniden yayınla.",
 	"running cron jobs needs PAAS_DEPLOYER=kubernetes":                                                       "Zamanlanmış işleri çalıştırmak için PAAS_DEPLOYER=kubernetes gerekir.",
+	"cluster state needs PAAS_DEPLOYER=kubernetes":                                                           "Küme durumu yalnızca Kubernetes ile çalışırken okunur (PAAS_DEPLOYER=kubernetes).",
+	"the deployment is retired: its processes were removed from the cluster":                                 "Canlı deploy emekliye ayrıldı; süreçleri kümeden kaldırıldı.",
 	"replicas must be between 0 and 10":                                                                      "Kopya sayısı 0 ile 10 arasında olmalı.",
 }
 

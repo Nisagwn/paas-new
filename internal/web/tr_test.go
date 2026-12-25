@@ -61,6 +61,39 @@ func TestTranslateF20(t *testing.T) {
 	}
 }
 
+// Messages of the domain verifier, the add-on controller and the process
+// view, which join several causes or end with one.
+func TestTranslateCompound(t *testing.T) {
+	for in, want := range map[string]string{
+		"CNAME lookup: no such host; TXT _paas-challenge.a.com: no such host":                        "CNAME sorgusu: böyle bir kayıt yok; TXT _paas-challenge.a.com: böyle bir kayıt yok",
+		"CNAME points to x.net, not blog.paas.test; TXT _paas-challenge.a.com: i/o timeout":          "CNAME x.net adresini gösteriyor, blog.paas.test olmalı; TXT _paas-challenge.a.com: DNS sunucusu zamanında yanıt vermedi",
+		"no CNAME record; TXT _paas-challenge.a.com does not contain the verification token":         "CNAME kaydı yok; TXT _paas-challenge.a.com doğrulama değerini içermiyor",
+		"no CNAME record; still served until 2026-12-28 05:30 UTC":                                   "CNAME kaydı yok; 28.12.2026 05:30 UTC'ye kadar yayında kalır",
+		"no CNAME record; no longer served (grace period ended)":                                     "CNAME kaydı yok; ek süre doldu, artık yayında değil",
+		"waiting for the certificate: certificate is being issued":                                   "Sertifika bekleniyor: sertifika hazırlanıyor",
+		"routing failed (retried): connection refused":                                               "Yönlendirme uygulanamadı, tekrar denenecek: bağlantı reddedildi",
+		"not ready after 10m0s: waiting for the pod to be created":                                   "10m0s içinde hazır olmadı: pod'un oluşturulması bekleniyor",
+		"the job ran out of time: Job was active longer than specified deadline ⏎ pg_dump: error: x": "İş süresinde bitmedi: izin verilen süre aşıldı ⏎ pg_dump: error: x",
+		"password rotation failed: ERROR:  role \"app\" does not exist":                              "Şifre yenilenemedi: ERROR:  role \"app\" does not exist",
+		"password rotation failed: ":                                                                 "Şifre yenilenemedi",
+		"the restore job disappeared":                                                                "Geri yükleme işi kümede kayboldu; veritabanını kontrol edip tekrar dene.",
+		"reading the cluster state failed: pods: context deadline exceeded":                          "Küme durumu okunamadı: pods: context deadline exceeded",
+		"cluster state needs PAAS_DEPLOYER=kubernetes":                                               "Küme durumu yalnızca Kubernetes ile çalışırken okunur (PAAS_DEPLOYER=kubernetes).",
+		"npm error; unknown text stays.":                                                             "npm error; unknown text stays.",
+		"deployment is still building; cancel it or wait until it finishes":                          "Deploy hâlâ sürüyor (Kuruluyor); iptal et ya da bitmesini bekle.",
+	} {
+		if got := tr(in); got != want {
+			t.Errorf("tr(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for d, want := range map[time.Duration]string{time.Minute: "her dakika", 5 * time.Minute: "5 dakikada bir",
+		time.Hour: "saatte bir", 2 * time.Hour: "2 saatte bir", 30 * time.Second: "30 saniyede bir"} {
+		if got := every(d); got != want {
+			t.Errorf("every(%v) = %q, want %q", d, got, want)
+		}
+	}
+}
+
 func TestTurkishTimes(t *testing.T) {
 	if got := ago(time.Now().Add(-3 * time.Minute)); got != "3 dk önce" {
 		t.Errorf("ago = %q", got)
