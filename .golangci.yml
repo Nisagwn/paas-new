@@ -1,0 +1,38 @@
+version: "2"
+linters:
+  settings:
+    errcheck:
+      # Best effort by design: there is nobody left to tell, or the next
+      # read or write reports the same failure.
+      exclude-functions:
+        - (*encoding/json.Encoder).Encode
+        - (net.Conn).Close
+        - (net.Conn).SetDeadline
+        - (net.Conn).SetWriteDeadline
+        - (*net/http.ResponseController).SetReadDeadline
+        - (*net/smtp.Client).Close
+        - (*net/smtp.Client).Quit
+        - (*net/smtp.Client).Reset
+        - (*github.com/lib/pq.Listener).Close
+        - (*github.com/lib/pq.Listener).Ping
+        - (*github.com/nisagwn/paas/internal/store.Store).AppendLog
+        - (*github.com/nisagwn/paas/internal/wsock.Conn).WriteClose
+        - (*github.com/nisagwn/paas/internal/wsock.Conn).SetReadDeadline
+        - (*github.com/nisagwn/paas/internal/wsock.Conn).WriteMessage
+        - (*io.PipeWriter).Write
+        - (*bytes.Buffer).WriteTo
+        - (*database/sql.Tx).Rollback
+        - (*os/exec.Cmd).Wait
+        - (*net/http.Request).ParseForm
+        - (*net/http.Request).ParseMultipartForm
+        - fmt.Sscanf
+        - io.Copy
+    staticcheck:
+      # Style hints (QF*, ST*) are left out; user-facing Turkish messages
+      # are whole sentences, which ST1005 forbids.
+      checks: ["all", "-QF*", "-ST*"]
+  exclusions:
+    presets: [std-error-handling]
+    rules:
+      - path: _test\.go
+        linters: [errcheck, ineffassign]

@@ -40,6 +40,17 @@ jobs:
       # Packages share one database, so they run one after another.
       - run: go test -p 1 -race -count=1 ./...
 
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+      # Settings: .golangci.yml
+      - run: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0 run ./...
+
   vulnerabilities:
     runs-on: ubuntu-latest
     timeout-minutes: 15
