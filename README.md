@@ -323,6 +323,8 @@ güncelleyin (her yeni kurulumda alan adı ya da IP değiştiyse).
 
 ```bash
 kubectl -n paas exec postgres-0 -- pg_dump -U paas paas > paas.sql
+# Dökümdeki uygulama değişkenleri bu anahtarla şifrelidir; dökümden ayrı saklayın.
+(umask 077; kubectl -n paas get secret paas -o go-template='{{index .data "env-key" | base64decode}}' > paas-env-key.txt)
 for r in $(aws ecr describe-repositories --region eu-central-1 \
     --query "repositories[?starts_with(repositoryName, 'paas/')].repositoryName" --output text); do
   aws ecr delete-repository --region eu-central-1 --force --repository-name "$r"

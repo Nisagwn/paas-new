@@ -360,7 +360,13 @@ yedek alın:
 
 ```bash
 kubectl -n paas exec postgres-0 -- pg_dump -U paas paas > paas.sql
+# Uygulama değişkenleri bu anahtarla şifrelidir: anahtar olmadan döküm onları geri getirmez.
+(umask 077; kubectl -n paas get secret paas -o go-template='{{index .data "env-key" | base64decode}}' > paas-env-key.txt)
 ```
+
+İki dosyayı ayrı yerlerde saklayın (ör. anahtarı parola yöneticisinde); ikisi birlikte bütün sırları
+açar. Bir anahtar değişimi sürüyorsa `env-old-keys` değerini de aynı yolla yedekleyin. Geri yüklerken
+`paas` Secret'ındaki `env-key` eski değer olmalıdır; bootstrap yeni kurulumda başka bir anahtar üretir.
 
 ## Bilinen kısıtlar ve sonraki adımlar
 
