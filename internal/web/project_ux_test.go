@@ -99,6 +99,34 @@ func TestOverviewHero(t *testing.T) {
 	mustContain(t, "after rollback", body, `class="flash ok" role="status"`, "Canlı site artık seçtiğin sürümü gösteriyor.")
 }
 
+// While a deploy runs, the hero, the previews and the recent deployments
+// refresh together; the polled table keeps an open menu.
+func TestLiveRefresh(t *testing.T) {
+	f := setupF20(t, nil)
+	f.ready(1, "main", "ilk sürüm", prodAlias)
+	_, body, _ := f.owner.get("/apps/blog")
+	mustNotContain(t, "idle overview", body, "hx-trigger")
+
+	f.st.EnqueueDeployment(context.Background(), f.app.ID, sha(2), "feature", "yeni iş")
+	_, body, _ = f.owner.get("/apps/blog")
+	from, to := strings.Index(body, `<div id="ov-live" hx-get="/apps/blog" hx-trigger="every 5s"`), strings.Index(body, "Gelişmiş</h2>")
+	if from < 0 || to < from {
+		t.Fatalf("no polled block:\n%s", body)
+	}
+	live := body[from:to]
+	mustContain(t, "polled block", live, "Önizlemeler", "Son deploy'lar", "yeni iş")
+	if live = live[:strings.LastIndex(live, `<div class="sec-head">`)]; strings.Count(live, "<div") != strings.Count(live, "</div>") {
+		t.Fatalf("the sections are not all inside #ov-live:\n%s", live)
+	}
+
+	_, body, _ = f.owner.get("/apps/blog/deployments")
+	mustContain(t, "polled table", body, `hx-trigger="every 3s" hx-swap="outerHTML" data-poll-hold`, "data-autosubmit")
+	// Inline scripts do not run again after an htmx swap of main (CSP).
+	if main := body[strings.Index(body, "<main"):strings.Index(body, "</main>")]; strings.Contains(main, "<script") {
+		t.Error("the deployments tab has its own script")
+	}
+}
+
 func TestDeployListFilters(t *testing.T) {
 	f := setupF20(t, nil)
 	f.ready(1, "main", "canlı sürüm", prodAlias)

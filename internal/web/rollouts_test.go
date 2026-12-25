@@ -45,22 +45,39 @@ func TestRolloutPanel(t *testing.T) {
 		"guard_minutes": {"10"}, "max_error_pct": {"2,5"}, "max_error_increase_pct": {"1"}, "max_p95_ms": {"0"},
 		"max_p95_factor": {"2"}, "min_requests": {"20"}}
 	if code, _, h := u.post("/apps/blog/rollout-settings", form, "self"); code != http.StatusSeeOther ||
-		!strings.Contains(h.Get("Location"), "ok=rollout-settings") {
+		h.Get("Location") != "/apps/blog/settings?ok=rollout-settings#rollout" {
 		t.Fatalf("settings: %d %v", code, h)
 	}
 	s, _ := u.st.GetRolloutSettings(ctx, app.ID)
 	if s.Mode != store.RolloutCanary || store.FormatSteps(s.Steps) != "25,100" || s.StepSeconds != 120 || s.MaxErrorPct != 2.5 || s.MinRequests != 20 {
 		t.Fatalf("stored: %+v", s)
 	}
-	bad := url.Values{"csrf": {csrf}, "mode": {"canary"}, "steps": {"25,100"}, "step_minutes": {"1"}}
-	if code, body, _ := u.post("/apps/blog/rollout-settings", bad, "self"); code != http.StatusBadRequest || !strings.Contains(body, "Geçersiz ayar") {
+	// The error comes back in Turkish on Ayarlar, with the form open and
+	// what was typed in it.
+	bad := url.Values{"csrf": {csrf}, "mode": {"guarded"}, "steps": {"33,100"}, "step_minutes": {"1,5"}}
+	code, body, _ := u.post("/apps/blog/rollout-settings", bad, "self")
+	if code != http.StatusBadRequest {
 		t.Fatalf("invalid settings: %d", code)
 	}
+	mustContain(t, "invalid settings", body, "Geçersiz ayar: Adım süresi 2 ile 1440 dakika arasında olmalı", `class="set-nav"`,
+		"<details open>", `value="33,100"`, `value="1.5"`, `<option value="guarded" selected>`)
+	_, body, _ = u.post("/apps/blog/rollout-settings", url.Values{"csrf": {csrf}, "mode": {"canary"}, "steps": {"on, yüz"}}, "self")
+	mustContain(t, "unreadable steps", body, "Adımlar virgülle ayrılmış yüzdeler olmalı", `value="on, yüz"`)
 
 	// A canary shows progress, both sides and the buttons; the deployment
 	// list marks it.
 	d2 := ready(2)
-	_, body, _ := u.get("/apps/blog")
+	_, body, _ = u.get("/apps/blog")
+	// Genel refreshes as one block; the settings form is on Ayarlar only,
+	// outside the card that polls that page.
+	mustContain(t, "polled overview", body, `<div id="ov-live" hx-get="/apps/blog" hx-trigger="every 30s"`)
+	mustNotContain(t, "polled overview", body, `id="ro-steps"`, `hx-select="#rollout-card"`)
+	_, settings, _ := u.get("/apps/blog/settings")
+	mustContain(t, "polled card", settings, `hx-get="/apps/blog/settings" hx-trigger="every 30s" hx-select="#rollout-card"`)
+	if card, form := strings.Index(settings, `id="rollout-card"`), strings.Index(settings, `action="/apps/blog/rollout-settings"`); card < 0 ||
+		form < card || strings.Count(settings[card:form], "<div")-strings.Count(settings[card:form], "</div>") != 0 {
+		t.Fatalf("the settings form is inside the polled card:\n%s", settings[card:])
+	}
 	for _, want := range []string{"trafiğin %25 payını alıyor", "Hemen tamamla", ">Durdur<", ">Geri al<", "Canary %25", "Yeni deploy", "Sıradaki karar"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("panel lacks %q:\n%s", want, body)

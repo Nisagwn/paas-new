@@ -49,7 +49,30 @@ var rolloutBadge = map[string]string{
 	store.RolloutSuperseded: "s-retired",
 }
 
+// rolloutMessages translate store.RolloutSettings.Validate; limits given in
+// seconds are shown in the form's minutes.
+var rolloutMessages = map[string]string{
+	`mode must be "instant", "guarded" or "canary"`:                                                                        "Biçim Anında, İzlemeli geçiş ya da Kademeli olmalı.",
+	fmt.Sprintf("steps must have 2 to %d weights, e.g. 10,50,100", store.MaxCanarySteps):                                   fmt.Sprintf("Adımlar 2 ile %d arasında yüzdeden oluşmalı, ör. 10,50,100.", store.MaxCanarySteps),
+	"steps must be strictly increasing percentages between 1 and 99, ending with 100":                                      "Adımlar 1 ile 99 arasında, giderek artan yüzdeler olmalı ve 100 ile bitmeli.",
+	fmt.Sprintf("step_seconds must be between %d and %d (metrics are collected per minute)", rolloutMinSec, rolloutMaxSec): fmt.Sprintf("Adım süresi %d ile %d dakika arasında olmalı (metrikler dakikalık toplanır).", rolloutMinSec/60, rolloutMaxSec/60),
+	fmt.Sprintf("guard_seconds must be between %d and %d", rolloutMinSec, rolloutMaxSec):                                   fmt.Sprintf("İzleme süresi %d ile %d dakika arasında olmalı.", rolloutMinSec/60, rolloutMaxSec/60),
+	"max_error_pct must be in (0, 100]":                                                                                    "En fazla 5xx oranı 0'dan büyük, en çok 100 olmalı.",
+	"max_error_increase_pct must be in [0, 100]":                                                                           "Production'dan en fazla fark 0 ile 100 arasında olmalı.",
+	"max_p95_ms must be between 0 (off) and 600000":                                                                        "En fazla p95 0 (kapalı) ile 600000 ms arasında olmalı.",
+	"max_p95_factor must be 0 (off) or between 1 and 100":                                                                  "p95 çarpanı 0 (kapalı) ya da 1 ile 100 arasında olmalı.",
+	"min_requests must be between 1 and 1000000":                                                                           "En az istek sayısı 1 ile 1000000 arasında olmalı.",
+}
+
+const (
+	rolloutMinSec = int(store.MinRolloutStep / time.Second)
+	rolloutMaxSec = int(store.MaxRolloutStep / time.Second)
+)
+
 func init() {
+	for k, v := range rolloutMessages {
+		normMessages[norm(k)] = v
+	}
 	funcs["rolloutState"] = label(rolloutStateLabels)
 	funcs["rolloutMode"] = label(rolloutModeLabels)
 	funcs["rolloutAction"] = label(rolloutActionLabels)
@@ -76,10 +99,41 @@ type rolloutStep struct {
 	Done, Current bool
 }
 
+// rolloutForm is the settings form as text, durations in minutes.
+type rolloutForm struct {
+	Mode, Steps, StepMinutes, GuardMinutes string
+	MaxErrorPct, MaxErrorIncreasePct       string
+	MaxP95Ms, MaxP95Factor, MinRequests    string
+	// Open keeps the form unfolded after an error.
+	Open bool
+}
+
+func rolloutFormOf(s store.RolloutSettings) rolloutForm {
+	f := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
+	return rolloutForm{Mode: s.Mode, Steps: store.FormatSteps(s.Steps),
+		StepMinutes: f(float64(s.StepSeconds) / 60), GuardMinutes: f(float64(s.GuardSeconds) / 60),
+		MaxErrorPct: f(s.MaxErrorPct), MaxErrorIncreasePct: f(s.MaxErrorIncreasePct),
+		MaxP95Ms: strconv.Itoa(s.MaxP95Ms), MaxP95Factor: f(s.MaxP95Factor), MinRequests: strconv.Itoa(s.MinRequests)}
+}
+
+// submittedRolloutForm is the form as typed. Decimal commas become points:
+// a number input shows nothing else.
+func submittedRolloutForm(r *http.Request) rolloutForm {
+	num := func(field string) string {
+		return strings.TrimSpace(strings.ReplaceAll(r.PostFormValue(field), ",", "."))
+	}
+	return rolloutForm{Mode: r.PostFormValue("mode"), Steps: r.PostFormValue("steps"),
+		StepMinutes: num("step_minutes"), GuardMinutes: num("guard_minutes"),
+		MaxErrorPct: num("max_error_pct"), MaxErrorIncreasePct: num("max_error_increase_pct"),
+		MaxP95Ms: num("max_p95_ms"), MaxP95Factor: num("max_p95_factor"), MinRequests: num("min_requests"), Open: true}
+}
+
 // rolloutPanel is the data of the rollout panel.
 type rolloutPanel struct {
 	api.RolloutStatus
-	StepsText string
+	// Form is the settings form: the stored settings, or what was typed
+	// after an error.
+	Form rolloutForm
 	// Steps of the active canary, for the progress bar.
 	Steps []rolloutStep
 	// Recent are the finished rollouts (at most 5).
@@ -94,7 +148,7 @@ func (s *Server) rolloutPanel(ctx context.Context, app store.App) (*rolloutPanel
 	if err != nil {
 		return nil, err
 	}
-	p := &rolloutPanel{RolloutStatus: st, StepsText: store.FormatSteps(st.Settings.Steps), ByDeployment: map[int64]store.Rollout{}}
+	p := &rolloutPanel{RolloutStatus: st, Form: rolloutFormOf(st.Settings), ByDeployment: map[int64]store.Rollout{}}
 	for _, r := range st.Recent {
 		if _, seen := p.ByDeployment[r.ToDeploymentID]; !seen {
 			p.ByDeployment[r.ToDeploymentID] = r.Rollout
@@ -165,11 +219,13 @@ func (s *Server) rolloutSettings(w http.ResponseWriter, r *http.Request) {
 	next, msg := parseRolloutForm(r, cur)
 	if msg == "" {
 		if err := next.Validate(); err != nil {
-			msg = "Geçersiz ayar: " + err.Error()
+			msg = "Geçersiz ayar: " + tr(err.Error())
 		}
 	}
 	if msg != "" {
-		s.renderTabOf(w, r, app, http.StatusBadRequest, tabOverview, msg, nil)
+		s.renderTabOf(w, r, app, http.StatusBadRequest, tabSettings, msg, func(v *appDetail) {
+			v.Rollout.Form = submittedRolloutForm(r)
+		})
 		return
 	}
 	if _, err := s.Store.SetRolloutSettings(r.Context(), app.ID, next); err != nil {
@@ -177,7 +233,7 @@ func (s *Server) rolloutSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Log.Info("rollout settings", "app", app.Name, "mode", next.Mode, "via", "web")
-	redirect(w, r, "/apps/"+app.Name+"?ok=rollout-settings#rollout")
+	redirect(w, r, "/apps/"+app.Name+"/settings?ok=rollout-settings#rollout")
 }
 
 // parseRolloutForm reads the form; durations are in minutes there.

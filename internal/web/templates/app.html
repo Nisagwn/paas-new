@@ -38,7 +38,8 @@
 {{template "apphead" .}}
 {{$a := .Data.App}}{{$o := .Data.O}}{{$csrf := .CSRF}}{{$w := .Data.CanWrite}}
 
-<div id="ov-live" {{if .Data.Active}}hx-get="/apps/{{$a.Name}}" hx-trigger="every 5s" hx-select="#ov-live" hx-swap="outerHTML"{{end}}>
+{{/* Everything a running deploy or rollout changes refreshes together. */}}
+<div id="ov-live" {{if or .Data.Active .Data.Rollout.Active}}hx-get="/apps/{{$a.Name}}" hx-trigger="every {{if .Data.Active}}5s{{else}}30s{{end}}" hx-select="#ov-live" hx-swap="outerHTML"{{end}}>
 {{with $o.Attention}}
 <div class="attn {{if eq .Status "failed"}}attn-failed{{else}}attn-run{{end}}" role="status">
   <span class="badge s-{{.Status}}">{{status .Status}}</span>
@@ -113,7 +114,6 @@
   {{end}}
 </section>
 {{end}}
-</div>
 
 {{if .Data.Rollout.Active}}
 <div class="sec-head"><h2 id="rollout">Süren yayın</h2>
@@ -147,6 +147,7 @@
 <div class="sec-head"><h2>Son deploy'lar</h2>
   <div class="actions"><a class="small" href="/apps/{{$a.Name}}/deployments">Tüm deploy'lar →</a></div></div>
 {{template "recent" .}}
+</div>
 
 <div class="sec-head"><h2>Gelişmiş</h2><span class="muted small">Çoğu proje bunlara ihtiyaç duymaz; gerektiğinde buradan aç.</span></div>
 <div class="adv">

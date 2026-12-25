@@ -1,11 +1,13 @@
 {{/* Faz 21: canary / guarded rollout panel of the app page. .Data is the
-     app detail; .Data.Rollout the panel (web/rollouts.go). While a rollout
-     runs, the card refreshes itself from the app page every 30 s. */}}
+     app detail; .Data.Rollout the panel (web/rollouts.go). On Ayarlar the
+     card refreshes itself every 30 s while a rollout runs; on Genel it is
+     part of the polled #ov-live. The settings form ("rolloutsettings",
+     Ayarlar only) stays outside, so a refresh keeps what was typed. */}}
 
 {{define "rollout"}}
 {{$p := .Data.Rollout}}{{$app := .Data.App.Name}}{{$csrf := .CSRF}}
 <div id="rollout-card" class="card pad"
-  {{if $p.Active}}hx-get="/apps/{{$app}}" hx-trigger="every 30s" hx-select="#rollout-card" hx-swap="outerHTML"{{end}}>
+  {{if and $p.Active (eq .Data.Tab "settings")}}hx-get="/apps/{{$app}}/settings" hx-trigger="every 30s" hx-select="#rollout-card" hx-swap="outerHTML"{{end}}>
   {{with $p.Active}}
   <div class="head" style="align-items:center">
     <div>
@@ -92,31 +94,34 @@
     </tbody>
   </table>
   {{end}}
+</div>
+{{end}}
 
-  {{$s := $p.Settings}}
-  <details style="margin-top:12px">
+{{define "rolloutsettings"}}
+{{$p := .Data.Rollout}}{{$app := .Data.App.Name}}{{$s := $p.Settings}}{{$f := $p.Form}}
+<div class="card pad" style="margin-top:12px">
+  <details{{if $f.Open}} open{{end}}>
     <summary class="small">Yayın ayarları <span class="muted">· {{rolloutMode $s.Mode}}</span></summary>
-    {{if $.Data.CanWrite}}
-    <form method="post" action="/apps/{{$app}}/rollout-settings" style="margin-top:8px"
-      hx-post="/apps/{{$app}}/rollout-settings" hx-target="main" hx-select="main" hx-swap="outerHTML">
-      <input type="hidden" name="csrf" value="{{$csrf}}">
+    {{if .Data.CanWrite}}
+    <form method="post" action="/apps/{{$app}}/rollout-settings" style="margin-top:8px">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
       <div class="row">
         <div><label for="ro-mode">Biçim</label>
           <select id="ro-mode" name="mode">
-            <option value="instant" {{if eq $s.Mode "instant"}}selected{{end}}>Anında (varsayılan)</option>
-            <option value="guarded" {{if eq $s.Mode "guarded"}}selected{{end}}>İzlemeli geçiş: anında geç, bozulursa geri al</option>
-            <option value="canary" {{if eq $s.Mode "canary"}}selected{{end}}>Kademeli (canary)</option>
+            <option value="instant" {{if eq $f.Mode "instant"}}selected{{end}}>Anında (varsayılan)</option>
+            <option value="guarded" {{if eq $f.Mode "guarded"}}selected{{end}}>İzlemeli geçiş: anında geç, bozulursa geri al</option>
+            <option value="canary" {{if eq $f.Mode "canary"}}selected{{end}}>Kademeli (canary)</option>
           </select></div>
-        <div><label for="ro-steps">Adımlar (%)</label><input id="ro-steps" name="steps" value="{{stepsText $s.Steps}}" placeholder="10,50,100"></div>
-        <div><label for="ro-step">Adım süresi (dk)</label><input id="ro-step" name="step_minutes" type="number" min="2" step="any" value="{{minutes $s.StepSeconds}}"></div>
-        <div><label for="ro-guard">İzleme süresi (dk)</label><input id="ro-guard" name="guard_minutes" type="number" min="2" step="any" value="{{minutes $s.GuardSeconds}}"></div>
+        <div><label for="ro-steps">Adımlar (%)</label><input id="ro-steps" name="steps" value="{{$f.Steps}}" placeholder="10,50,100"></div>
+        <div><label for="ro-step">Adım süresi (dk)</label><input id="ro-step" name="step_minutes" type="number" min="2" step="any" value="{{$f.StepMinutes}}"></div>
+        <div><label for="ro-guard">İzleme süresi (dk)</label><input id="ro-guard" name="guard_minutes" type="number" min="2" step="any" value="{{$f.GuardMinutes}}"></div>
       </div>
       <div class="row" style="margin-top:8px">
-        <div><label for="ro-err">En fazla 5xx (%)</label><input id="ro-err" name="max_error_pct" type="number" min="0.1" max="100" step="any" value="{{$s.MaxErrorPct}}"></div>
-        <div><label for="ro-inc">Production'dan en fazla fark (puan)</label><input id="ro-inc" name="max_error_increase_pct" type="number" min="0" max="100" step="any" value="{{$s.MaxErrorIncreasePct}}"></div>
-        <div><label for="ro-p95">En fazla p95 (ms, 0 = kapalı)</label><input id="ro-p95" name="max_p95_ms" type="number" min="0" step="1" value="{{$s.MaxP95Ms}}"></div>
-        <div><label for="ro-fac">p95 en fazla × production (0 = kapalı)</label><input id="ro-fac" name="max_p95_factor" type="number" min="0" step="any" value="{{$s.MaxP95Factor}}"></div>
-        <div><label for="ro-min">Karar için en az istek</label><input id="ro-min" name="min_requests" type="number" min="1" step="1" value="{{$s.MinRequests}}"></div>
+        <div><label for="ro-err">En fazla 5xx (%)</label><input id="ro-err" name="max_error_pct" type="number" min="0.1" max="100" step="any" value="{{$f.MaxErrorPct}}"></div>
+        <div><label for="ro-inc">Production'dan en fazla fark (puan)</label><input id="ro-inc" name="max_error_increase_pct" type="number" min="0" max="100" step="any" value="{{$f.MaxErrorIncreasePct}}"></div>
+        <div><label for="ro-p95">En fazla p95 (ms, 0 = kapalı)</label><input id="ro-p95" name="max_p95_ms" type="number" min="0" step="1" value="{{$f.MaxP95Ms}}"></div>
+        <div><label for="ro-fac">p95 en fazla × production (0 = kapalı)</label><input id="ro-fac" name="max_p95_factor" type="number" min="0" step="any" value="{{$f.MaxP95Factor}}"></div>
+        <div><label for="ro-min">Karar için en az istek</label><input id="ro-min" name="min_requests" type="number" min="1" step="1" value="{{$f.MinRequests}}"></div>
       </div>
       <p class="small muted">Kademeli yayında yeni production deploy'u önce ilk adımdaki payı alır; her adımda yeni deploy'un 5xx oranı ve p95 gecikmesi aynı süredeki production ile karşılaştırılır. Eşik aşılırsa (adım bitmeden de) trafik hemen eski deploy'a döner ve deploy kendi adresinde açık kalır. Az trafikli projelerde en az istek sayısına ulaşılmazsa ve hata kanıtı yoksa adım süre dolunca ilerler. Metrikler dakikalık toplandığı için adım en az 2 dakikadır. İzlemeli geçişte production hemen değişir; izleme süresi boyunca bozulursa önceki deploy'a otomatik dönülür.</p>
       <button type="submit">Kaydet</button>
