@@ -43,7 +43,7 @@ func startScaler(ctx context.Context, cfg config.Config, st *store.Store, applie
 	if err := act.Init(); err != nil {
 		return nil, nil, err
 	}
-	srv := &http.Server{Addr: cfg.Scale.ActivatorAddr, Handler: act, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: cfg.Scale.ActivatorAddr, Handler: act, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() {
 		log.Info("activator listening", "addr", cfg.Scale.ActivatorAddr, "endpoint", cfg.Scale.ActivatorIP,
 			"upstream", cfg.Scale.ActivatorUpstream, "idle_after", cfg.Scale.After)
