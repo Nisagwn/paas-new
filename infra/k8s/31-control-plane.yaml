@@ -28,6 +28,9 @@ spec:
         app.kubernetes.io/part-of: paas
     spec:
       serviceAccountName: paas
+      # On SIGTERM the control plane finishes the deployments in flight: up to
+      # PAAS_DEPLOY_TIMEOUT (15m) plus a minute. Raise both together.
+      terminationGracePeriodSeconds: 960
       securityContext:
         runAsUser: 65532 # matches the Dockerfile
         runAsGroup: 65532
