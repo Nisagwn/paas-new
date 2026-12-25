@@ -239,6 +239,14 @@ func NewStreamClient(kubeconfig string) (kubernetes.Interface, error) {
 // requestTimeout bounds one API request; rollouts are bounded separately.
 var requestTimeout = 30 * time.Second
 
+// Client-side rate limit of one client. client-go's defaults (5 and 10)
+// are meant for a single controller; this process deploys, reconciles every
+// app and wakes sleeping ones through the same client.
+const (
+	clientQPS   = 50
+	clientBurst = 100
+)
+
 func restConfig(kubeconfig string) (*rest.Config, error) {
 	cfg, err := rest.InClusterConfig()
 	if err != nil || kubeconfig != "" {
@@ -250,6 +258,7 @@ func restConfig(kubeconfig string) (*rest.Config, error) {
 		}
 	}
 	cfg.Timeout = requestTimeout
+	cfg.QPS, cfg.Burst = clientQPS, clientBurst
 	return cfg, nil
 }
 
