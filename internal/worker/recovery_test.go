@@ -2,6 +2,7 @@ package worker_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"strings"
@@ -76,5 +77,60 @@ func TestRecoverGivesUpAfterMaxAttempts(t *testing.T) {
 	}
 	if worked, _ := w.ProcessOne(ctx); worked {
 		t.Fatal("a failed deployment must not be claimed again")
+	}
+}
+
+// The end of an orphaned deployment is reported, or its commit status stays
+// pending; one that is queued again is not finished yet.
+func TestRecoveryNotifies(t *testing.T) {
+	st := testdb.Open(t)
+	ctx := context.Background()
+	app, _ := st.CreateApp(ctx, "blog", "nisagwn/blog", "main")
+	n := &fakeNotifier{st: st}
+	w := newNotifyWorker(st, worker.DryRunPipeline{}, n)
+	w.StaleAfter, w.MaxAttempts = 100*time.Millisecond, 2
+	orphan := func() store.Deployment {
+		t.Helper()
+		d, err := st.ClaimNext(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	recoverAll := func() {
+		t.Helper()
+		time.Sleep(1200 * time.Millisecond) // see above
+		if got, err := w.RecoverStale(ctx); err != nil || len(got) != 1 {
+			t.Fatalf("recovered %+v, %v", got, err)
+		}
+	}
+
+	failed, _, _ := st.EnqueueDeployment(ctx, app.ID, strings.Repeat("a", 40), "main", "")
+	orphan()
+	recoverAll()
+	if len(n.calls) != 0 {
+		t.Fatalf("queued again but reported: %+v", n.calls)
+	}
+	orphan()
+	recoverAll()
+	if len(n.calls) != 1 {
+		t.Fatalf("calls = %+v", n.calls)
+	}
+	if c := n.calls[0]; c.event != "finished" || c.d.ID != failed.ID || c.d.Repo != "nisagwn/blog" ||
+		c.result.Status != store.StatusFailed || !strings.Contains(c.result.Error, "worker restarted") ||
+		c.rowStatus != store.StatusFailed {
+		t.Fatalf("failed: %+v", c)
+	}
+
+	canceled, _, _ := st.EnqueueDeployment(ctx, app.ID, strings.Repeat("b", 40), "main", "")
+	orphan()
+	if _, err := st.CancelDeployment(ctx, canceled.ID); err != nil {
+		t.Fatal(err)
+	}
+	n.err = errors.New("github: 502") // logged, not returned
+	recoverAll()
+	if len(n.calls) != 2 || n.calls[1].d.ID != canceled.ID || n.calls[1].result.Status != store.StatusCanceled ||
+		n.calls[1].result.Error != store.CanceledReason {
+		t.Fatalf("canceled: %+v", n.calls)
 	}
 }

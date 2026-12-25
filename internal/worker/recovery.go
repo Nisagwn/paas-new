@@ -132,7 +132,32 @@ func (w *Worker) RecoverStale(ctx context.Context) ([]store.Recovered, error) {
 			w.kick(r.AppName) // partially created objects
 		}
 	}
+	// The attempt that died reported "started" and nobody else will report
+	// the end: the commit status would stay pending. Last, because a slow
+	// receiver must not hold up the recovery above.
+	for _, r := range recovered {
+		if r.Status == store.StatusFailed || r.Status == store.StatusCanceled {
+			w.notifyRecovered(ctx, r)
+		}
+	}
 	return recovered, nil
+}
+
+// notifyRecovered reports a deployment that ended in recovery (best effort).
+func (w *Worker) notifyRecovered(ctx context.Context, r store.Recovered) {
+	if w.Notifier == nil {
+		return
+	}
+	gctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	d, err := w.Store.GetDeployment(gctx, r.ID)
+	if err != nil {
+		w.Log.Warn("recovered deployment not reported", "deployment", r.ID, "err", err)
+		return
+	}
+	res := w.result(ctx, d, r.Status)
+	res.Error = d.Error
+	w.notify(ctx, d, func(nctx context.Context) error { return w.Notifier.DeploymentFinished(nctx, d, res) })
 }
 
 // recoverLoop runs RecoverStale at start and every StaleAfter/2.
