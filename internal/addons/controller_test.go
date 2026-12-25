@@ -515,9 +515,9 @@ func TestBackupsAndRestore(t *testing.T) {
 func TestRestoreAgainAfterLeftoverJob(t *testing.T) {
 	f := setup(t, true)
 	f.fc.ready = true
-	a := f.create(store.AddonPostgres, "db", store.PreviewCopy)
+	f.create(store.AddonPostgres, "db", store.PreviewCopy)
 	f.pass()
-	a = f.addon("db")
+	a := f.addon("db")
 	m, err := f.st.CreateManualBackup(f.ctx, a)
 	if err != nil {
 		t.Fatal(err)

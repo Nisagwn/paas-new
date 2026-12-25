@@ -294,8 +294,8 @@ func TestCancelDeployment(t *testing.T) {
 	}
 
 	// Deploying, and the run reaches MarkReady anyway: no aliases.
-	d, _, _ := st.EnqueueDeployment(ctx, app.ID, strings.Repeat("3", 40), "main", "")
-	d, _ = st.ClaimNext(ctx)
+	st.EnqueueDeployment(ctx, app.ID, strings.Repeat("3", 40), "main", "")
+	d, _ := st.ClaimNext(ctx)
 	st.SetStatus(ctx, d, store.StatusDeploying)
 	if got, err := st.CancelDeployment(ctx, d.ID); err != nil || got.Status != store.StatusDeploying {
 		t.Fatalf("cancel deploying: %+v %v", got, err)
@@ -309,8 +309,8 @@ func TestCancelDeployment(t *testing.T) {
 	}
 
 	// Ready: nothing to cancel.
-	r, _, _ := st.EnqueueDeployment(ctx, app.ID, strings.Repeat("4", 40), "main", "")
-	r, _ = st.ClaimNext(ctx)
+	st.EnqueueDeployment(ctx, app.ID, strings.Repeat("4", 40), "main", "")
+	r, _ := st.ClaimNext(ctx)
 	st.MarkReady(ctx, r, nil)
 	if _, err := st.CancelDeployment(ctx, r.ID); !errors.Is(err, store.ErrFinished) {
 		t.Fatalf("cancel ready: %v", err)

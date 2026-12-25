@@ -119,7 +119,7 @@ func (r *runner) followLogs(c *Client, id int64) error {
 		final, progressed, err := r.streamOnce(c, id, &after)
 		if final != nil {
 			if r.g.JSON {
-				writeLine(r.Stdout, map[string]any{"event": "status", "status": final.Status, "error": final.Error, "final": true})
+				_ = writeLine(r.Stdout, map[string]any{"event": "status", "status": final.Status, "error": final.Error, "final": true})
 			}
 			if final.Status == "ready" {
 				if !r.g.JSON {

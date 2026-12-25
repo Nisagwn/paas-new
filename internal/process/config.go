@@ -208,7 +208,7 @@ func (c *Config) webSpec(v []byte) error {
 	}
 	if len(v) > 0 && v[0] == '"' {
 		var s string
-		json.Unmarshal(v, &s)
+		_ = json.Unmarshal(v, &s)
 		if strings.TrimSpace(s) == "none" {
 			c.Set.NoWeb = true
 			return nil

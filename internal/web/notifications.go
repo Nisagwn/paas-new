@@ -180,7 +180,7 @@ func (s *Server) renderNotifications(w http.ResponseWriter, r *http.Request, t s
 			var ev struct {
 				Title string `json:"title"`
 			}
-			json.Unmarshal(d.Payload, &ev)
+			_ = json.Unmarshal(d.Payload, &ev)
 			row.Deliveries = append(row.Deliveries, deliveryRow{NotificationDelivery: d, Title: ev.Title})
 		}
 		rows = append(rows, row)

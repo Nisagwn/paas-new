@@ -1054,7 +1054,7 @@ func (s *Store) ResetAddonBranch(ctx context.Context, a Addon, branch string) (A
 		return cur, ErrBusy
 	}
 	if err == nil {
-		s.db.ExecContext(ctx, `UPDATE addons SET reconciled_at = '-infinity' WHERE id = $1`, a.ID)
+		_, _ = s.db.ExecContext(ctx, `UPDATE addons SET reconciled_at = '-infinity' WHERE id = $1`, a.ID)
 	}
 	return b, err
 }
@@ -1333,7 +1333,7 @@ func (s *Store) RequestRestore(ctx context.Context, a Addon, id int64, by string
 		return b, ErrInvalid
 	}
 	if err == nil {
-		s.db.ExecContext(ctx, `UPDATE addons SET reconciled_at = '-infinity' WHERE id = $1`, a.ID)
+		_, _ = s.db.ExecContext(ctx, `UPDATE addons SET reconciled_at = '-infinity' WHERE id = $1`, a.ID)
 	}
 	return b, err
 }

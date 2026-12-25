@@ -348,7 +348,7 @@ func send(conn *wsock.Conn, m message) error {
 // Refuse tells the browser why no session starts, closes with code and
 // waits briefly for the browser's close.
 func Refuse(conn *wsock.Conn, code int, reason, text string) {
-	send(conn, message{Type: "error", Reason: reason, Message: text})
+	_ = send(conn, message{Type: "error", Reason: reason, Message: text})
 	closeAndDrain(conn, code, reason)
 }
 
@@ -628,7 +628,7 @@ loop:
 		conn.Close()
 		return res
 	}
-	send(conn, final)
+	_ = send(conn, final)
 	conn.WriteClose(code, res.Reason)
 	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
 	select {

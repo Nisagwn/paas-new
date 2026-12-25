@@ -213,7 +213,7 @@ func (s *Server) streamLogs(w http.ResponseWriter, r *http.Request) {
 				finishAt = time.Now().Add(wait)
 			}
 			if !time.Now().Before(finishAt) {
-				sse.status(d, true)
+				_ = sse.status(d, true)
 				return
 			}
 		} else if d.Status != lastStatus {
@@ -388,10 +388,10 @@ func (l *lazyStream) finish(msg string) {
 		return
 	}
 	if len(l.part) > 0 {
-		l.ev.send("", "", string(l.part))
+		_ = l.ev.send("", "", string(l.part))
 		l.part = nil
 	}
-	l.ev.send("", "end", msg)
+	_ = l.ev.send("", "end", msg)
 }
 
 func (l *lazyStream) heartbeat(ctx context.Context, every time.Duration) {
@@ -404,7 +404,7 @@ func (l *lazyStream) heartbeat(ctx context.Context, every time.Duration) {
 		case <-t.C:
 			l.mu.Lock()
 			if l.sse && l.ev != nil {
-				l.ev.comment("ping")
+				_ = l.ev.comment("ping")
 			}
 			l.mu.Unlock()
 		}
