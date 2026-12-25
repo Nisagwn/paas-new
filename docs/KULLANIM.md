@@ -1399,7 +1399,7 @@ görünmez).
 **Herkese açık kurulum için kontrol listesi.** `PAAS_OPEN_SIGNUP=true`; GitHub App ayarlarında *Where can this
 GitHub App be installed?* → **Any account** (yoksa başka hesaplar repolarını bağlayamaz, bkz.
 [GitHub App](#github-app-faz-15)); `PAAS_ADMIN_GITHUB_LOGINS` ile en az bir yönetici; Traefik arkasında
-`PAAS_TRUST_PROXY_HEADERS=true`; `PAAS_CONTACT_EMAIL` ve gözden geçirilmiş yasal metinler; gerekirse
+`PAAS_TRUST_PROXY_HEADERS=true` (`infra/k8s/31-control-plane.yaml`'da açık); `PAAS_CONTACT_EMAIL` ve gözden geçirilmiş yasal metinler; gerekirse
 `PAAS_SIGNUP_MIN_ACCOUNT_AGE=30d`.
 
 
