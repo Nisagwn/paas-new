@@ -173,7 +173,7 @@ func TestDeployControls(t *testing.T) {
 	if p.Origin != store.OriginPromote || p.Target != store.EnvProduction || p.Generation != 1 || p.Image != "registry.test/blog@sha256:bbb" {
 		t.Fatalf("promoted copy: %+v", p)
 	}
-	_, body, _ = f.owner.get(tab + "?ok=promoted")
+	_, body, _ = f.owner.get(tab + "?ok=promoted-new")
 	mustContain(t, "after promote", body, "taşınıyor: aynı imajla", "Production&#39;a taşındı")
 	// Promoting a queued deployment is refused in Turkish.
 	if code, body, _ := post("/apps/blog/promote", p); code != http.StatusConflict || !strings.Contains(body, "Yalnızca hazır deploy&#39;lar") {

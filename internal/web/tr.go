@@ -43,12 +43,6 @@ var roleLabels = map[string]string{
 	"viewer": "İzleyici",
 }
 
-var kindLabels = map[string]string{
-	"production": "Canlı",
-	"preview":    "Önizleme",
-	"custom":     "Alan adı",
-}
-
 func label(m map[string]string) func(string) string {
 	return func(s string) string {
 		if l, ok := m[s]; ok {
@@ -90,7 +84,6 @@ var settingsFields = map[string]string{
 var (
 	statusLabel = label(statusLabels)
 	roleLabel   = label(roleLabels)
-	kindLabel   = label(kindLabels)
 	targetLabel = label(targetLabels)
 	originLabel = label(originLabels)
 	healthLabel = label(healthLabels)

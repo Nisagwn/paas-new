@@ -139,7 +139,6 @@ type terminalPageData struct {
 	Path     string
 	CanWake  bool
 	Pods     []terminal.Pod
-	Procs    []string
 	Selected terminal.Pod
 	PodError string
 	IdleMin  int
@@ -161,7 +160,7 @@ func (s *Server) terminalPage(w http.ResponseWriter, r *http.Request, app store.
 			s.Log.Error("terminal: list pods", "app", app.Name, "deployment", d.ID, "err", err)
 			v.PodError = "Pod'lar listelenemedi. Ayrıntılar sunucu logunda."
 		} else {
-			v.Pods, v.Procs = pods, terminal.Processes(pods)
+			v.Pods = pods
 			q := r.URL.Query()
 			if v.Selected, err = terminal.Choose(pods, q.Get("process"), q.Get("pod")); err != nil {
 				v.PodError = "Bu deploy'un çalışan (hazır) bir pod'u yok; pod yeniden başlıyor olabilir. Birkaç saniye sonra yenile."

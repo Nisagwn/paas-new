@@ -117,7 +117,6 @@ var funcs = template.FuncMap{
 	"tr":     tr,
 	"status": statusLabel,
 	"role":   roleLabel,
-	"kind":   kindLabel,
 	// Faz 16–19 screens.
 	"target": targetLabel,
 	"origin": originLabel,
@@ -444,18 +443,13 @@ var flashes = map[string]string{
 	"created":  "Proje oluşturuldu. Deploy için repoya /webhooks/github adresine giden bir push webhook'u ekle.",
 	"rollback": "Canlı site artık seçtiğin sürümü gösteriyor.",
 	// Faz 16–19 screens.
-	"promoted":       "Production'a taşınıyor: aynı imajla yeni bir deploy kuyruğa alındı.",
 	"promoted-alias": "Canlı site artık seçtiğin deploy'u gösteriyor.",
-	"redeploy":       "Yeni deploy kuyruğa alındı.",
 	"canceled":       "Deploy iptal edildi.",
 	"cancel":         "İptal istendi; deploy birkaç saniye içinde durur.",
 	"settings":       "Build ayarları kaydedildi. Bir sonraki deploy'da geçerli olur.",
 	"hook-deleted":   "Deploy hook'u silindi.",
 	"env":            "Kaydedildi. Yeni değerler bir sonraki deploy'da geçerli olur.",
 	"domain":         "Alan adları güncellendi.",
-	"team":           "Ekip oluşturuldu.",
-	"member":         "Ekip üyeleri güncellendi.",
-	"revoked":        "Token iptal edildi.",
 	// Faz 15.
 	"imported":       "Proje oluşturuldu, ilk deploy başladı.",
 	"imported-idle":  "Proje oluşturuldu. Deploy için canlı branch'e push et.",

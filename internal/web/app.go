@@ -56,7 +56,6 @@ type deploymentRow struct {
 	CanPromote  bool
 	CanRedeploy bool
 	CanCancel   bool
-	AliasesHere []string
 	// Rollout is the latest canary/guard of this deployment (Faz 21), if any.
 	Rollout *store.Rollout
 	// Faz 25: open preview comment threads (the "İncele" badge).
@@ -212,7 +211,6 @@ func (s *Server) appDetail(ctx context.Context, app store.App) (appDetail, error
 	for _, d := range deps {
 		shas[d.ID] = d.CommitSHA
 	}
-	hosts := map[int64][]string{}
 	openComments, err := s.Store.OpenCommentCounts(ctx, app.ID)
 	if err != nil {
 		return v, err
@@ -220,7 +218,6 @@ func (s *Server) appDetail(ctx context.Context, app store.App) (appDetail, error
 	var prodID int64
 	for _, a := range aliases {
 		v.Aliases = append(v.Aliases, aliasRow{Alias: a, URL: naming.URL(s.Scheme, a.Hostname), SHA: shas[a.DeploymentID]})
-		hosts[a.DeploymentID] = append(hosts[a.DeploymentID], a.Hostname)
 		if a.Kind == store.AliasProduction {
 			prodID = a.DeploymentID
 			v.HasProduction = true
@@ -230,10 +227,9 @@ func (s *Server) appDetail(ctx context.Context, app store.App) (appDetail, error
 		ready := d.Status == store.StatusReady
 		running := !d.Finished()
 		row := deploymentRow{
-			Deployment:  d,
-			URL:         naming.URL(s.Scheme, d.Host(s.Domain)),
-			Production:  d.ID == prodID,
-			AliasesHere: hosts[d.ID],
+			Deployment: d,
+			URL:        naming.URL(s.Scheme, d.Host(s.Domain)),
+			Production: d.ID == prodID,
 		}
 		if r, ok := v.Rollout.ByDeployment[d.ID]; ok {
 			row.Rollout = &r

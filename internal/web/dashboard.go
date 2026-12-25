@@ -37,11 +37,6 @@ func (a appRow) Active() bool {
 	return a.Latest != nil && !a.Latest.Finished()
 }
 
-// LatestIsProduction: the newest deployment is the one production serves.
-func (a appRow) LatestIsProduction() bool {
-	return a.Latest != nil && a.Production != nil && a.Latest.ID == a.Production.ID
-}
-
 // lastActivity orders cards: newest deployment first, then newest project.
 func (a appRow) lastActivity() time.Time {
 	if a.Latest != nil {

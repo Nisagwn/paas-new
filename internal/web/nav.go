@@ -134,7 +134,6 @@ func init() {
 	funcs["when"] = when
 	funcs["crumbs"] = crumbs
 	funcs["copy"] = copyButton
-	funcs["framework"] = frameworkName
 	funcs["teamtabs"] = teamTabs
 	funcs["join"] = strings.Join
 	funcs["add1"] = func(i int) int { return i + 1 }

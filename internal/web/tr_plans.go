@@ -64,7 +64,6 @@ func init() {
 	loginErrors["too_new"] = "Bu GitHub hesabı yeni kayıt için çok yeni. Bir süre sonra tekrar dene ya da bir ekip sahibinden seni eklemesini iste."
 	loginErrors["too_many"] = "Çok fazla giriş denemesi. Biraz bekleyip tekrar dene."
 	flashes["imported-limit"] = "Proje oluşturuldu, ama plan limiti dolduğu için ilk deploy başlatılmadı. Kullanım sayfasından durumu görebilirsin."
-	flashes["admin"] = "Kaydedildi."
 	planLabels[store.PlanUnlimited] = "Sınırsız"
 }
 
