@@ -240,6 +240,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /terms", s.termsPage)
 	mux.HandleFunc("GET /privacy", s.privacyPage)
 	mux.Handle("/", s.authed(func(w http.ResponseWriter, r *http.Request) {
+		if to, ok := formPage(r); ok {
+			http.Redirect(w, r, to, http.StatusSeeOther)
+			return
+		}
 		s.errorPage(w, r, http.StatusNotFound, "Sayfa bulunamadı.")
 	}))
 	return securityHeaders(mux)
@@ -298,13 +302,14 @@ func (s *Server) authed(h http.HandlerFunc) http.Handler {
 				http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
 				return
 			}
-			http.Error(w, "giriş yapmalısın", http.StatusUnauthorized)
+			s.signInAgain(w, r)
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 			if !s.Sessions.CheckCSRF(r) {
-				http.Error(w, "geçersiz CSRF token'ı ya da başka siteden gelen istek; sayfayı yenileyip tekrar dene", http.StatusForbidden)
+				s.errorPage(w, r.WithContext(auth.WithPrincipal(r.Context(), p)), http.StatusForbidden,
+					"Bu form artık geçerli değil: oturumun değişmiş ya da istek başka bir siteden gelmiş. Sayfayı yenileyip tekrar dene.")
 				return
 			}
 			if !s.allowWrite(w, r, p) { // Faz 23 rate limit (plans.go)
@@ -432,6 +437,11 @@ var flashes = map[string]string{
 }
 
 func (s *Server) errorPage(w http.ResponseWriter, r *http.Request, status int, msg string) {
+	if isHTMX(r) { // a whole page: it replaces <main>, not the card or table that asked
+		w.Header().Set("HX-Retarget", "main")
+		w.Header().Set("HX-Reselect", "main")
+		w.Header().Set("HX-Reswap", "outerHTML")
+	}
 	s.render(w, r, status, "error", statusTitle(status), errorData(status), msg)
 }
 
