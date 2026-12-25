@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -158,6 +159,11 @@ type harness struct {
 
 func start(t *testing.T, cfg Config, cluster *fakeCluster, tweak func(*Service)) *harness {
 	t.Helper()
+	return startChecked(t, cfg, cluster, tweak, nil)
+}
+
+func startChecked(t *testing.T, cfg Config, cluster *fakeCluster, tweak func(*Service), recheck func(context.Context) error) *harness {
+	t.Helper()
 	h := &harness{cluster: cluster, audit: &fakeAudit{}, results: make(chan Result, 1)}
 	h.svc = &Service{Cluster: cluster, Audit: h.audit, Config: cfg, tick: 5 * time.Millisecond}
 	if tweak != nil {
@@ -173,7 +179,7 @@ func start(t *testing.T, cfg Config, cluster *fakeCluster, tweak func(*Service))
 		h.results <- h.svc.Run(srvCtx, conn, Session{
 			App: store.App{ID: 1, Name: "blog"}, Deployment: store.Deployment{ID: 7, AppName: "blog"},
 			Namespace: "app-blog", Pod: Pod{Name: "d-abc-1", Process: "web", Ready: true},
-			UserID: 5, Actor: "ayse", Size: Size{Cols: 80, Rows: 24},
+			UserID: 5, Actor: "ayse", Size: Size{Cols: 80, Rows: 24}, Recheck: recheck,
 		})
 	}))
 	t.Cleanup(func() { cancel(); srv.Close() })
@@ -553,5 +559,43 @@ func TestHumanDuration(t *testing.T) {
 		if got := humanDuration(d); got != want {
 			t.Errorf("%v: %q", d, got)
 		}
+	}
+}
+
+// Losing the right to the terminal closes an open session; a check that
+// cannot be made does so only when it keeps failing.
+func TestSessionRecheck(t *testing.T) {
+	down := errors.New("database down")
+	for _, c := range []struct {
+		name    string
+		results []error // the last one repeats
+		checks  int32
+		message string
+	}{
+		{"revoked", []error{nil, nil, fmt.Errorf("%w: role", ErrRevoked)}, 3, "yetkin artık yok"},
+		{"blip, then revoked", []error{down, down, down, nil, down, down, down, ErrRevoked}, 8, "yetkin artık yok"},
+		{"check keeps failing", []error{nil, down}, 1 + maxRecheckErrors, "doğrulanamadı"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var n atomic.Int32
+			cluster := &fakeCluster{}
+			h := startChecked(t, Config{RecheckEvery: 10 * time.Millisecond}, cluster, nil, func(context.Context) error {
+				i := int(n.Add(1)) - 1
+				return c.results[min(i, len(c.results)-1)]
+			})
+			h.expectText(t, "ready")
+			m := h.expectText(t, "closed")
+			if m.Reason != ReasonRevoked || !strings.Contains(m.Message, c.message) {
+				t.Fatalf("closed: %+v", m)
+			}
+			h.expectClose(t, CodeRevoked)
+			res := h.result(t)
+			if res.Reason != ReasonRevoked || h.audit.get(res.AuditID).EndReason != ReasonRevoked || !cluster.wasCanceled() {
+				t.Fatalf("result %+v, shell stopped %v", res, cluster.wasCanceled())
+			}
+			if n.Load() != c.checks {
+				t.Fatalf("%d checks, want %d", n.Load(), c.checks)
+			}
+		})
 	}
 }

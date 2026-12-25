@@ -273,7 +273,36 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request, app stor
 	s.Terminal.Run(r.Context(), conn, terminal.Session{
 		App: app, Deployment: d, Namespace: naming.Namespace(app.Name), Pod: pod,
 		UserID: p.UserID, Actor: actor, Size: size,
+		Recheck: func(ctx context.Context) error { return s.terminalRecheck(ctx, r, app.ID) },
 	})
+}
+
+// terminalRecheck repeats the checks of terminalTarget for an open session:
+// the login is still valid, the user is not suspended and still a member of
+// the team that owns the app.
+func (s *Server) terminalRecheck(ctx context.Context, r *http.Request, appID int64) error {
+	p, err := s.Auth.Session(r.WithContext(ctx))
+	if errors.Is(err, auth.ErrUnauthenticated) || errors.Is(err, auth.ErrSuspended) {
+		return fmt.Errorf("%w: %w", terminal.ErrRevoked, err)
+	}
+	if err != nil {
+		return err
+	}
+	app, err := s.Store.GetAppByName(ctx, r.PathValue("name"))
+	if errors.Is(err, store.ErrNotFound) || (err == nil && app.ID != appID) {
+		return fmt.Errorf("%w: app deleted", terminal.ErrRevoked)
+	}
+	if err != nil {
+		return err
+	}
+	role, err := s.Auth.TeamRole(ctx, p, app.TeamID)
+	if err != nil {
+		return err
+	}
+	if !store.RoleAllows(role, store.RoleMember) {
+		return fmt.Errorf("%w: role %q", terminal.ErrRevoked, role)
+	}
+	return nil
 }
 
 func (s *Server) terminalWake(w http.ResponseWriter, r *http.Request) {

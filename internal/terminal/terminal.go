@@ -12,7 +12,8 @@
 //	                  text {"type":"ready"|"exit"|"closed"|"error", …}
 //
 // Safety: a session ends after IdleTimeout without input from the browser
-// and, in any case, after MaxDuration; a user has at most MaxPerUser
+// and, in any case, after MaxDuration; it also ends soon after its user
+// loses the right to it (Session.Recheck). A user has at most MaxPerUser
 // sessions at once. Every session is recorded in the audit log (who, app,
 // deployment, pod, start, end, exit code) — never the keystrokes or output.
 package terminal
@@ -38,6 +39,9 @@ const (
 	DefaultIdleTimeout = 10 * time.Minute
 	DefaultMaxDuration = 60 * time.Minute
 	DefaultMaxPerUser  = 3
+	// DefaultRecheckEvery is how long a removed or suspended user may keep
+	// an open session.
+	DefaultRecheckEvery = 30 * time.Second
 	// WebProcess is the process a session opens in unless another is chosen.
 	WebProcess = "web"
 )
@@ -55,6 +59,7 @@ const (
 	CodeForbidden   = 4003
 	CodeNoShell     = 4004
 	CodeNoPod       = 4009
+	CodeRevoked     = 4010
 	CodeTooMany     = 4029
 )
 
@@ -67,6 +72,16 @@ const (
 	ReasonNoShell      = "no_shell"
 	ReasonError        = "error"
 	ReasonShutdown     = "shutdown"
+	ReasonRevoked      = "revoked"
+)
+
+// A session outlives the request that was authorized, so the right to it
+// is checked again every RecheckEvery (Session.Recheck). A check that
+// cannot be made (database down) keeps the session, but only
+// maxRecheckErrors times in a row.
+const (
+	recheckTimeout   = 10 * time.Second
+	maxRecheckErrors = 4
 )
 
 // NoShellMessage is shown when the image has no /bin/sh (e.g. distroless Go
@@ -79,6 +94,9 @@ var (
 	ErrNoShell = errors.New("terminal: the image has no shell")
 	// ErrNoPod: no running pod matches the request.
 	ErrNoPod = errors.New("terminal: no running pod")
+	// ErrRevoked is what Session.Recheck returns when the user may not use
+	// the terminal any more.
+	ErrRevoked = errors.New("terminal: access revoked")
 )
 
 // Pod is a pod of a deployment that a session may open in.
@@ -142,6 +160,8 @@ type Config struct {
 	MaxDuration time.Duration
 	MaxPerUser  int
 	Shell       []string
+	// RecheckEvery is how often Session.Recheck runs.
+	RecheckEvery time.Duration
 }
 
 // Service runs sessions.
@@ -286,6 +306,10 @@ type Session struct {
 	Actor  string
 	// Size is the browser's terminal size when it connected (optional).
 	Size Size
+	// Recheck reports whether the user may still use the session: nil, an
+	// error wrapping ErrRevoked, or another error when it cannot tell.
+	// Nil: never checked again.
+	Recheck func(ctx context.Context) error
 }
 
 // Result is how a session ended.
@@ -494,7 +518,13 @@ func (s *Service) Run(ctx context.Context, conn *wsock.Conn, sess Session) Resul
 	ticker := time.NewTicker(tick)
 	defer ticker.Stop()
 	start := time.Now()
-	lastPing, lastAwake := start, start
+	lastPing, lastAwake, lastCheck := start, start, start
+	checkEvery := s.Config.RecheckEvery
+	if checkEvery <= 0 {
+		checkEvery = DefaultRecheckEvery
+	}
+	checked := make(chan error, 1) // one check at a time, beside the loop
+	checking, checkErrors := false, 0
 
 	var (
 		code       = wsock.CloseNormal
@@ -531,7 +561,35 @@ loop:
 			res.Reason, code = ReasonShutdown, wsock.CloseGoingAway
 			final = message{Type: "closed", Reason: ReasonShutdown, Message: "Sunucu yeniden başlatılıyor; oturum kapatıldı."}
 			break loop
+		case err := <-checked:
+			checking, lastCheck = false, time.Now()
+			if err == nil {
+				checkErrors = 0
+				continue
+			}
+			if !errors.Is(err, ErrRevoked) {
+				checkErrors++
+				log.Warn("terminal: access check failed", "app", sess.App.Name, "actor", sess.Actor, "err", err)
+				if checkErrors < maxRecheckErrors {
+					continue
+				}
+			}
+			res.Reason, code = ReasonRevoked, CodeRevoked
+			final = message{Type: "closed", Reason: ReasonRevoked,
+				Message: "Bu projede terminal açma yetkin artık yok ya da oturumun sona erdi; terminal kapatıldı."}
+			if !errors.Is(err, ErrRevoked) {
+				final.Message = "Yetkin doğrulanamadı; terminal kapatıldı. Birazdan yeniden bağlanmayı dene."
+			}
+			break loop
 		case now := <-ticker.C:
+			if sess.Recheck != nil && !checking && now.Sub(lastCheck) >= checkEvery {
+				checking = true
+				go func() {
+					cctx, cancel := context.WithTimeout(execCtx, recheckTimeout)
+					defer cancel()
+					checked <- sess.Recheck(cctx)
+				}()
+			}
 			if now.Sub(time.Unix(0, lastInput.Load())) >= idle {
 				res.Reason, code = ReasonIdle, CodeIdle
 				final = message{Type: "closed", Reason: ReasonIdle,
