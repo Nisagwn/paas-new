@@ -89,6 +89,9 @@ type Config struct {
 	PreviewTTL time.Duration
 	// Preview aliases idle this long are removed (0 = never).
 	PreviewAliasTTL time.Duration
+	// Build logs of finished deployments without an alias are deleted after
+	// this long (0 = never).
+	LogRetention time.Duration
 	// Interval of the full cleanup sweep.
 	GCInterval time.Duration
 	// A deployment without a worker heartbeat this long is recovered.
@@ -158,6 +161,7 @@ func splitList(v string) []string {
 
 // loadLifecycle reads the Faz 7 settings.
 func (c *Config) loadLifecycle() error {
+	c.LogRetention = 30 * 24 * time.Hour
 	c.KeepProduction, c.PreviewTTL, c.GCInterval, c.WorkerStaleAfter = 5, 72*time.Hour, 10*time.Minute, 2*time.Minute
 	if v := os.Getenv("PAAS_KEEP_PRODUCTION"); v != "" {
 		if _, err := fmt.Sscanf(v, "%d", &c.KeepProduction); err != nil || c.KeepProduction < 0 {
@@ -171,6 +175,7 @@ func (c *Config) loadLifecycle() error {
 	}{
 		{"PAAS_PREVIEW_TTL", &c.PreviewTTL, false},
 		{"PAAS_PREVIEW_ALIAS_TTL", &c.PreviewAliasTTL, false},
+		{"PAAS_LOG_RETENTION", &c.LogRetention, false},
 		{"PAAS_GC_INTERVAL", &c.GCInterval, true},
 		{"PAAS_WORKER_STALE_AFTER", &c.WorkerStaleAfter, true},
 	} {

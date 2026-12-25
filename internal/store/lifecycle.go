@@ -110,6 +110,22 @@ func (s *Store) RecoverStale(ctx context.Context, staleAfter time.Duration, maxA
 	return out, rows.Err()
 }
 
+// PruneLogs deletes build logs of deployments that finished before the
+// cutoff and no alias points at, up to limit lines per call. It returns how
+// many it deleted; the rows of the deployments stay.
+func (s *Store) PruneLogs(ctx context.Context, before time.Time, limit int) (int, error) {
+	res, err := s.db.ExecContext(ctx, `
+		DELETE FROM deployment_logs WHERE id IN (
+			SELECT l.id FROM deployment_logs l JOIN deployments d ON d.id = l.deployment_id
+			WHERE d.finished_at < $1 AND NOT EXISTS (SELECT 1 FROM aliases a WHERE a.deployment_id = d.id)
+			LIMIT $2)`, before, limit)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
+}
+
 // ---- retirement ----
 
 // RetireCandidates returns the app's ready deployments that the retention

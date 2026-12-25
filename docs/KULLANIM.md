@@ -354,6 +354,7 @@ kalırsa `failed` olur. Ayrıntılar ve tüm arıza durumları: [docs/FAILURE-SC
 | `PAAS_PREVIEW_TTL` | alias'sız preview'in emekliye ayrılma süresi (varsayılan `72h`) |
 | `PAAS_PREVIEW_ALIAS_TTL` | hiç güncellenmeyen preview alias'ının kaldırılma süresi (varsayılan `0` = asla) |
 | `PAAS_GC_INTERVAL` | temizlik turu aralığı (varsayılan `10m`) |
+| `PAAS_LOG_RETENTION` | adresi olmayan, bitmiş deploy'ların build logları bu süreden sonra silinir (varsayılan `720h`, `0` = hiç) |
 | `PAAS_WORKER_STALE_AFTER` | heartbeat'siz kalan deploy'un sahipsiz sayılma süresi (varsayılan `2m`) |
 | `PAAS_IMAGE_GC` | `false` → imajlar registry'den silinmez (varsayılan `true`; `dryrun` builder'da kapalı) |
 

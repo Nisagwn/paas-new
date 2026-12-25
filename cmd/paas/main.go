@@ -108,6 +108,7 @@ func run(log *slog.Logger) error {
 	}
 	gc := cleanup.New(st, retirerOf(pipeline), gcRouter, cleanup.Policy{
 		KeepProduction: cfg.KeepProduction, PreviewTTL: cfg.PreviewTTL, PreviewAliasTTL: cfg.PreviewAliasTTL,
+		LogRetention: cfg.LogRetention,
 	}, cfg.GCInterval, log)
 	// Faz 30: the registry keeps the images of the deployments kept above.
 	images := imageRegistry(cfg, log)

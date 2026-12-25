@@ -62,6 +62,9 @@ type Policy struct {
 	PreviewTTL time.Duration
 	// Preview aliases not moved for this long are removed. Zero keeps them.
 	PreviewAliasTTL time.Duration
+	// Build logs are deleted this long after an unaliased deployment
+	// finished. Zero keeps them.
+	LogRetention time.Duration
 }
 
 type Collector struct {
@@ -154,7 +157,30 @@ func (c *Collector) RunOnce(ctx context.Context) Result {
 		c.logResult(a.Name, r)
 		total.add(r)
 	}
+	if err := c.pruneLogs(ctx); err != nil {
+		c.Log.Error("cleanup: prune logs", "err", err)
+		total.Errors++
+	}
 	return total
+}
+
+// pruneLogs deletes expired build logs in batches, so no single statement
+// holds many rows.
+func (c *Collector) pruneLogs(ctx context.Context) error {
+	if c.Policy.LogRetention <= 0 {
+		return nil
+	}
+	const batch = 10000
+	before, total := time.Now().Add(-c.Policy.LogRetention), 0
+	for {
+		n, err := c.Store.PruneLogs(ctx, before, batch)
+		if total += n; err != nil || n < batch {
+			if total > 0 {
+				c.Log.Info("cleanup: build logs deleted", "lines", total)
+			}
+			return err
+		}
+	}
 }
 
 func (c *Collector) logResult(app string, r Result) {
