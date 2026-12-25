@@ -60,10 +60,6 @@ func (p Protection) Covers(kind string) bool {
 	return true
 }
 
-func defaultProtection(app App) Protection {
-	return Protection{AppID: app.ID, AppName: app.Name, TeamID: app.TeamID, Mode: ProtectOff, Scope: ScopePreviews}
-}
-
 const protectionCols = `a.id, a.name, a.team_id, COALESCE(p.mode, 'off'), COALESCE(p.scope, 'previews'),
 	COALESCE(p.password_hash, ''), COALESCE(p.bypass_hash, ''), COALESCE(p.bypass_prefix, ''), p.bypass_created_at,
 	COALESCE(p.version, 0), p.updated_at`

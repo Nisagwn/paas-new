@@ -29,17 +29,6 @@ import (
 // token arrives in ?csrf= or as the first message. Everything 404s when the
 // terminal is off (PAAS_TERMINAL=false or the dry-run deployer).
 
-// xterm.js, pinned with Subresource Integrity (unpkg is already allowed by
-// the CSP for htmx).
-const (
-	xtermJS     = "https://unpkg.com/@xterm/xterm@5.5.0/lib/xterm.js"
-	xtermJSSRI  = "sha384-M169f14mRZOXm3hD/v2Ti0ThIT/RnAQagXA9nlE15yHAtrW19gdePJh/HaTzUOe/"
-	xtermCSS    = "https://unpkg.com/@xterm/xterm@5.5.0/css/xterm.css"
-	xtermCSSSRI = "sha384-8Xk9wy/gzEDUKrXtrmCFa2bBuK3BpjpDuL/p0SeKQX19Khl/M+lHOgD/CyYf7efP"
-	xtermFitJS  = "https://unpkg.com/@xterm/addon-fit@0.10.0/lib/addon-fit.js"
-	xtermFitSRI = "sha384-iF+jqbuti4XlB64clWgFWYEscb+UnSRv3VgVikGYZu+otNFnSHr7y7NcKfBnGizn"
-)
-
 // terminalAuthTimeout bounds the wait for the browser's auth message.
 const terminalAuthTimeout = 10 * time.Second
 
