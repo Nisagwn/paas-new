@@ -218,6 +218,7 @@ textarea { font-family: var(--mono); font-size: 13px; resize: vertical; }
             {{else if eq .EndReason "client_closed"}}tarayıcı kapattı
             {{else if eq .EndReason "no_shell"}}imajda kabuk yok
             {{else if eq .EndReason "shutdown"}}sunucu yeniden başladı
+            {{else if eq .EndReason "revoked"}}yetki sona erdi
             {{else if eq .EndReason "error"}}bağlantı hatası
             {{else}}<span class="muted">—</span>{{end}}</td>
         </tr>
