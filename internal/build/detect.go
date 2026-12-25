@@ -249,7 +249,28 @@ EOF
 
 // ---- go ----
 
-const defaultGoVersion = "1.24"
+// defaultGoVersion is the oldest toolchain used: a newer one builds older
+// modules (the go directive keeps their language version), and Go only
+// patches its two latest releases.
+const defaultGoVersion = "1.27"
+
+// goVersion is the higher of defaultGoVersion and the go directive.
+func goVersion(mod []byte) string {
+	m := goDirective.FindSubmatch(mod)
+	if m == nil {
+		return defaultGoVersion
+	}
+	var major, minor, defMajor, defMinor int
+	fmt.Sscanf(string(m[1]), "%d.%d", &major, &minor)
+	fmt.Sscanf(defaultGoVersion, "%d.%d", &defMajor, &defMinor)
+	if major > defMajor || major == defMajor && minor > defMinor {
+		return string(m[1])
+	}
+	return defaultGoVersion
+}
+
+// goAssetDirs are directories Go programs commonly read at run time.
+var goAssetDirs = []string{"templates", "static", "public", "migrations"}
 
 // goLocalReplace matches "replace x => ./y".
 var goLocalReplace = regexp.MustCompile(`=>\s*"?\.{1,2}/`)
@@ -260,14 +281,11 @@ var goDirective = regexp.MustCompile(`(?m)^\s*go\s+(\d+\.\d+)`)
 // setting replaces `go build` and must write the binary to /out/app; a start
 // command runs without a shell (distroless has none), split on spaces.
 func detectGo(dir string, o Options) (Plan, error) {
-	version := defaultGoVersion
 	mod, err := readFile(dir, "go.mod")
 	if err != nil {
 		return Plan{}, err
 	}
-	if m := goDirective.FindSubmatch(mod); m != nil {
-		version = string(m[1])
-	}
+	version := goVersion(mod)
 
 	build := ""
 	how := ""
@@ -306,7 +324,13 @@ func detectGo(dir string, o Options) (Plan, error) {
 	if o.BuildCommand != "" {
 		df.WriteString(`RUN test -x /out/app || { echo "the build command must write the binary to /out/app" >&2; exit 1; }` + "\n")
 	}
-	df.WriteString("FROM gcr.io/distroless/static:nonroot\nCOPY --from=build /out/app /app\n")
+	// The working directory is the base image's own, so relative paths work.
+	df.WriteString("FROM gcr.io/distroless/static:nonroot\nWORKDIR /home/nonroot\nCOPY --from=build /out/app /app\n")
+	for _, d := range goAssetDirs {
+		if isDir(dir, d) {
+			fmt.Fprintf(&df, "COPY --from=build /src/%[1]s ./%[1]s\n", d)
+		}
+	}
 	fmt.Fprintf(&df, "ENV PORT=%[1]d\nEXPOSE %[1]d\nUSER 65532:65532\n", Port)
 	if o.StartCommand != "" {
 		args, _ := json.Marshal(strings.Fields(o.StartCommand))

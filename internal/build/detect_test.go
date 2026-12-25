@@ -85,7 +85,7 @@ func TestDetect(t *testing.T) {
 				"main.go": "package main\nfunc main() {}\n",
 			},
 			kind: KindGo,
-			want: []string{"FROM golang:1.23-alpine", "COPY go.mod go.sum ./", "-o /out/app .",
+			want: []string{"FROM golang:1.27-alpine", "COPY go.mod go.sum ./", "-o /out/app .",
 				"distroless/static:nonroot", "ENV PORT=8080", "USER 65532:65532"},
 		},
 		{
