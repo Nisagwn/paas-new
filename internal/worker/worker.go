@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/nisagwn/paas/internal/naming"
@@ -290,8 +291,20 @@ func (w *Worker) notify(ctx context.Context, d store.Deployment, call func(conte
 	}
 }
 
+// maxLogLines bounds what one deployment writes to the database: a build
+// that prints in a loop would otherwise fill the disk until its timeout.
+const maxLogLines = 20000
+
 func (w *Worker) run(ctx context.Context, d store.Deployment) error {
-	log := func(format string, args ...any) { w.logLine(ctx, d.ID, format, args...) }
+	var lines atomic.Int64
+	log := func(format string, args ...any) {
+		switch n := lines.Add(1); {
+		case n <= maxLogLines:
+			w.logLine(ctx, d.ID, format, args...)
+		case n == maxLogLines+1:
+			w.logLine(ctx, d.ID, "WARNING: more than %d log lines; the rest is not recorded", maxLogLines)
+		}
+	}
 	log("==> deployment #%d: %s@%s (%s, %s environment)", d.ID, d.AppName, naming.ShortSHA(d.CommitSHA), d.Branch, d.Target)
 
 	// Faz 22: a preview's database copy starts now and runs during the build.
