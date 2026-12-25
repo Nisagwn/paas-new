@@ -1,12 +1,16 @@
 package webhook_test
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nisagwn/paas/internal/store"
 	"github.com/nisagwn/paas/internal/testdb"
@@ -170,5 +174,71 @@ func TestInstallationEventsRejectedOrIgnored(t *testing.T) {
 	hs.expect(rec, http.StatusTeapot)
 	if strings.Join(hs.passed, ",") != "push,ping,pull_request,installation" {
 		t.Fatalf("passed through: %v", hs.passed)
+	}
+}
+
+// countingBody fails the test's expectation when a refused body is read.
+type countingBody struct{ reads int }
+
+func (b *countingBody) Read([]byte) (int, error) { b.reads++; return 0, errors.New("read") }
+
+func TestInstallationSignatureCheckedBeforeBody(t *testing.T) {
+	h := &webhook.Installations{Secret: secret}
+	good := webhook.Sign(secret, []byte("x"))
+	for _, sig := range []string{"", "sha256=", "sha256=abc", "sha1=" + good[7:], good + "00", good[:len(good)-1] + "g"} {
+		body := &countingBody{}
+		req := httptest.NewRequest(http.MethodPost, "/webhooks/github", body)
+		req.Header.Set("X-GitHub-Event", "installation")
+		req.Header.Set("X-Hub-Signature-256", sig)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized || body.reads != 0 {
+			t.Errorf("signature %q: %d after %d reads", sig, rec.Code, body.reads)
+		}
+	}
+}
+
+// Senders with a made-up signature hold at most four places, and only
+// until the read deadline.
+func TestInstallationSlowDeliveriesBounded(t *testing.T) {
+	h := &webhook.Installations{Secret: secret, ReadTimeout: 600 * time.Millisecond, SlotWait: 50 * time.Millisecond}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	sig := webhook.Sign("wrong", nil)
+	var conns []net.Conn
+	for range 4 {
+		c, err := net.Dial("tcp", strings.TrimPrefix(srv.URL, "http://"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		c.SetDeadline(time.Now().Add(5 * time.Second))
+		fmt.Fprintf(c, "POST /webhooks/github HTTP/1.1\r\nHost: x\r\nX-GitHub-Event: installation\r\n"+
+			"X-Hub-Signature-256: %s\r\nContent-Length: 1000\r\n\r\n{", sig)
+		conns = append(conns, c)
+	}
+	time.Sleep(150 * time.Millisecond)
+	post := func() *http.Response {
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/webhooks/github", strings.NewReader("{}"))
+		req.Header.Set("X-GitHub-Event", "installation")
+		req.Header.Set("X-Hub-Signature-256", sig)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp
+	}
+	if resp := post(); resp.StatusCode != http.StatusServiceUnavailable || resp.Header.Get("Retry-After") == "" {
+		t.Fatalf("fifth delivery: %d", resp.StatusCode)
+	}
+	for _, c := range conns {
+		resp, err := http.ReadResponse(bufio.NewReader(c), nil)
+		if err != nil || resp.StatusCode != http.StatusRequestTimeout {
+			t.Fatalf("slow delivery: %v %v", resp, err)
+		}
+	}
+	if resp := post(); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("after the slow ones: %d", resp.StatusCode)
 	}
 }

@@ -14,6 +14,7 @@ import (
 var (
 	ErrBadSignature = errors.New("invalid webhook signature")
 	shaRe           = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	signatureRe     = regexp.MustCompile(`^sha256=[0-9a-fA-F]{64}$`)
 )
 
 // VerifySignature checks GitHub's X-Hub-Signature-256 header
@@ -33,6 +34,13 @@ func VerifySignature(secret string, body []byte, header string) error {
 		return ErrBadSignature
 	}
 	return nil
+}
+
+// WellFormedSignature reports whether header looks like GitHub's
+// X-Hub-Signature-256 ("sha256=" and 64 hex digits). Receivers check it
+// before they read a body into memory; VerifySignature decides afterwards.
+func WellFormedSignature(header string) bool {
+	return signatureRe.MatchString(header)
 }
 
 // Sign returns the header value GitHub would send for body. Used in tests and
