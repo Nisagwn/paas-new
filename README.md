@@ -435,5 +435,5 @@ docs/               kullanım kılavuzu, mimari, rapor, ölçümler, arıza sena
 
 Her fazın kapsamı ve doğrulama durumu: [docs/PHASES.md](docs/PHASES.md). Not: fazların bir kısmı yalnızca birim,
 veritabanı ve sahte (fake) istemci testleriyle doğrulandı; gerçek kümede ya da gerçek dış serviste (GitHub App,
-Slack / SMTP, ECR, AWS) denemesi bekleyenler PHASES.md'de faz başlığında yazılıdır. Repoda otomatik CI hattı
-(ör. GitHub Actions) yoktur; testler yerelde çalıştırılır.
+Slack / SMTP, ECR, AWS) denemesi bekleyenler PHASES.md'de faz başlığında yazılıdır. Her PR'da ve `main`'e push'ta GitHub Actions
+(`.github/workflows/ci.yml`) biçim, `go vet`, `-race` ile bütün testler, `govulncheck` ve arm64 imaj build'ini çalıştırır.
