@@ -234,6 +234,18 @@ func TestEnvBulk(t *testing.T) {
 		t.Fatalf("a refused paste saved %d vars", len(vars))
 	}
 
+	// A branch without the preview target is refused; the choices stay.
+	form = url.Values{"csrf": {csrf}, "target": {"production"}, "git_branch": {"feature/x"}, "dotenv": {"OK=1"}}
+	code, body, _ = f.owner.post("/apps/blog/env/bulk", form, "self")
+	if code != http.StatusBadRequest {
+		t.Fatalf("bulk with a stray branch: %d", code)
+	}
+	mustContain(t, "bulk with a stray branch", body, "Branch yalnızca Önizleme ortamı için seçilebilir.", "OK=1",
+		`id="env-bulk-branch" name="git_branch" value="feature/x"`, `<option value="production" selected>`)
+	if vars, _ := f.st.ListEnv(ctx, f.app.ID); len(vars) != 2 {
+		t.Fatalf("a refused paste saved %d vars", len(vars))
+	}
+
 	// htmx gets the card back with a success message.
 	form = url.Values{"csrf": {csrf}, "target": {"production"}, "dotenv": {"A=1\nB=2\nC=3"}}
 	req, _ := http.NewRequest("POST", f.srv0()+"/apps/blog/env/bulk", strings.NewReader(form.Encode()))

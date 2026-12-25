@@ -75,6 +75,13 @@ type envGroup struct {
 	Vars   []store.EnvVar
 }
 
+// envForm is a variable form as submitted, without the secret value.
+type envForm struct {
+	Key, Target, Branch string
+	// Retype: a value was typed and has to be typed again.
+	Retype bool
+}
+
 type appDetail struct {
 	App           store.App
 	Tab           string
@@ -135,7 +142,9 @@ type appDetail struct {
 	// EnvEncrypted: values are stored encrypted (PAAS_ENV_KEY is set).
 	EnvEncrypted bool
 	EnvBulk      string
-	DomainFlash  string
+	// EnvForm and EnvBulkForm keep the other fields after an error.
+	EnvForm, EnvBulkForm envForm
+	DomainFlash          string
 }
 
 // listedDeployments is how many of the newest deployments a project shows.
@@ -441,8 +450,11 @@ func (s *Server) changeEnv(w http.ResponseWriter, r *http.Request, key string, v
 	}
 	target := strings.TrimSpace(r.PostFormValue("target"))
 	branch := strings.TrimSpace(r.PostFormValue("git_branch"))
-	if target != store.EnvPreview && value != nil {
-		branch = "" // the branch field only applies to previews
+	// After an error the form keeps what was typed, except the secret value.
+	keep := func(v *appDetail) {
+		if value != nil {
+			v.EnvForm = envForm{Key: key, Target: target, Branch: branch, Retype: *value != ""}
+		}
 	}
 	status, msg := http.StatusOK, ""
 	if err := api.CheckEnvScope(target, branch); err != nil {
@@ -468,11 +480,13 @@ func (s *Server) changeEnv(w http.ResponseWriter, r *http.Request, key string, v
 			if value == nil {
 				v.EnvFlash = envDeleted
 			}
+		} else {
+			keep(&v)
 		}
 		s.partial(w, r, status, "env", v, msg)
 		return
 	case msg != "":
-		s.renderTabOf(w, r, app, status, tabSettings, msg, nil)
+		s.renderTabOf(w, r, app, status, tabSettings, msg, keep)
 		return
 	}
 	http.Redirect(w, r, "/apps/"+app.Name+"/settings?ok=env#env", http.StatusSeeOther)

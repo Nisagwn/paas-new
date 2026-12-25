@@ -194,28 +194,30 @@
   {{end}}
   {{if $write}}
   <h3 class="group" style="margin-top:20px">Değişken ekle ya da güncelle</h3>
+  {{$f := .Data.EnvForm}}{{$b := .Data.EnvBulkForm}}
   <form method="post" action="/apps/{{$app}}/env"
     hx-post="/apps/{{$app}}/env" hx-target="#env-card" hx-swap="outerHTML">
     <input type="hidden" name="csrf" value="{{$csrf}}">
     <div class="row">
-      <div><label for="env-key">Ad</label><input id="env-key" name="key" class="mono" placeholder="DATABASE_URL" required pattern="[A-Za-z_][A-Za-z0-9_]*" autocomplete="off" spellcheck="false" aria-describedby="env-key-help"></div>
+      <div><label for="env-key">Ad</label><input id="env-key" name="key" value="{{$f.Key}}" class="mono" placeholder="DATABASE_URL" required pattern="[A-Za-z_][A-Za-z0-9_]*" autocomplete="off" spellcheck="false" aria-describedby="env-key-help"></div>
       <div><label for="env-value">Değer</label>
-        <div class="pw"><input id="env-value" name="value" type="password" autocomplete="off" spellcheck="false">
+        <div class="pw"><input id="env-value" name="value" type="password" autocomplete="off" spellcheck="false"{{if $f.Retype}} required aria-describedby="env-value-help"{{end}}>
           <button type="button" class="small js-only" data-reveal="env-value" aria-pressed="false" aria-label="Değeri göster">Göster</button></div></div>
     </div>
+    {{if $f.Retype}}<p id="env-value-help" class="help">Değer gizli olduğu için geri gösterilmez; yeniden yaz.</p>{{end}}
     <p id="env-key-help" class="help">Harf, rakam ve alt çizgi; rakamla başlayamaz. Aynı adla kaydetmek değeri günceller.</p>
     <div class="row" style="margin-top:12px">
       <div><label for="env-target">Ortam</label>
         <select id="env-target" name="target">
           <option value="all">Tümü (Production ve Önizleme)</option>
-          <option value="production">Yalnızca Production</option>
-          <option value="preview">Yalnızca Önizleme</option>
+          <option value="production"{{if eq $f.Target "production"}} selected{{end}}>Yalnızca Production</option>
+          <option value="preview"{{if eq $f.Target "preview"}} selected{{end}}>Yalnızca Önizleme</option>
         </select></div>
-      <div><label for="env-branch">Branch <span class="muted">(isteğe bağlı, yalnızca Önizleme)</span></label><input id="env-branch" name="git_branch" placeholder="feature/x"></div>
+      <div><label for="env-branch">Branch <span class="muted">(isteğe bağlı, yalnızca Önizleme)</span></label><input id="env-branch" name="git_branch" value="{{$f.Branch}}" placeholder="feature/x"></div>
       <div style="flex:0"><button class="primary" type="submit">Kaydet</button></div>
     </div>
   </form>
-  <details class="env-bulk" {{if .Data.EnvBulk}}open{{end}}>
+  <details class="env-bulk"{{if or .Data.EnvBulk $b.Target $b.Branch}} open{{end}}>
     <summary>Toplu ekle: <span class="mono">.env</span> içeriğini yapıştır</summary>
     <form method="post" action="/apps/{{$app}}/env/bulk"
       hx-post="/apps/{{$app}}/env/bulk" hx-target="#env-card" hx-swap="outerHTML">
@@ -227,10 +229,10 @@
         <div><label for="env-bulk-target">Ortam</label>
           <select id="env-bulk-target" name="target">
             <option value="all">Tümü (Production ve Önizleme)</option>
-            <option value="production">Yalnızca Production</option>
-            <option value="preview">Yalnızca Önizleme</option>
+            <option value="production"{{if eq $b.Target "production"}} selected{{end}}>Yalnızca Production</option>
+            <option value="preview"{{if eq $b.Target "preview"}} selected{{end}}>Yalnızca Önizleme</option>
           </select></div>
-        <div><label for="env-bulk-branch">Branch <span class="muted">(isteğe bağlı, yalnızca Önizleme)</span></label><input id="env-bulk-branch" name="git_branch" placeholder="feature/x"></div>
+        <div><label for="env-bulk-branch">Branch <span class="muted">(isteğe bağlı, yalnızca Önizleme)</span></label><input id="env-bulk-branch" name="git_branch" value="{{$b.Branch}}" placeholder="feature/x"></div>
         <div style="flex:0"><button type="submit">Hepsini kaydet</button></div>
       </div>
       <p class="help">Var olan adlar güncellenir; listede olmayan değişkenlere dokunulmaz.</p>

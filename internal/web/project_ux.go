@@ -608,8 +608,9 @@ func (s *Server) setEnvBulk(w http.ResponseWriter, r *http.Request) {
 	}
 	target := strings.TrimSpace(r.PostFormValue("target"))
 	branch := strings.TrimSpace(r.PostFormValue("git_branch"))
-	if target != store.EnvPreview {
-		branch = ""
+	keep := func(v *appDetail) { // after an error: what was pasted and chosen
+		v.EnvBulk = r.PostFormValue("dotenv")
+		v.EnvBulkForm = envForm{Target: target, Branch: branch}
 	}
 	status, msg, okMsg := http.StatusOK, "", ""
 	changes, perr := parseDotenv(r.PostFormValue("dotenv"))
@@ -637,11 +638,11 @@ func (s *Server) setEnvBulk(w http.ResponseWriter, r *http.Request) {
 		}
 		v.EnvFlash = okMsg
 		if msg != "" {
-			v.EnvBulk = r.PostFormValue("dotenv") // keep what was pasted
+			keep(&v)
 		}
 		s.partial(w, r, status, "env", v, msg)
 	case msg != "":
-		s.renderTabOf(w, r, app, status, tabSettings, msg, func(v *appDetail) { v.EnvBulk = r.PostFormValue("dotenv") })
+		s.renderTabOf(w, r, app, status, tabSettings, msg, keep)
 	default:
 		http.Redirect(w, r, "/apps/"+app.Name+"/settings?ok=env-bulk#env", http.StatusSeeOther)
 	}

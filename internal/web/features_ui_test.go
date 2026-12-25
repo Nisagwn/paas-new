@@ -297,9 +297,19 @@ func TestEnvironmentForms(t *testing.T) {
 			t.Fatalf("set %v: %d\n%s", c, code, body)
 		}
 	}
-	if code, body := set("X", "1", "production", "feature/x"); code != http.StatusSeeOther {
-		// The branch field only applies to previews and is ignored here.
-		t.Fatalf("production with a stale branch field: %d\n%s", code, body)
+	// A branch only applies to previews: refused, not saved for everyone.
+	// The form keeps everything but the secret.
+	for target, option := range map[string]string{"production": `<option value="production" selected>`, "all": `<option value="all">`} {
+		code, body := set("STRIPE_KEY", "sk-secret-1", target, "feature/x")
+		if code != http.StatusBadRequest {
+			t.Fatalf("%s with a branch: %d", target, code)
+		}
+		mustContain(t, target+" with a branch", body, "Branch yalnızca Önizleme ortamı için seçilebilir.",
+			`name="key" value="STRIPE_KEY"`, `name="git_branch" value="feature/x"`, option, "yeniden yaz")
+		mustNotContain(t, target+" with a branch", body, "sk-secret-1")
+	}
+	if vars, _ := f.st.ListEnv(ctx, f.app.ID); len(vars) != 4 {
+		t.Fatalf("a refused variable was saved: %+v", vars)
 	}
 	if code, body := set("X", "1", "staging", ""); code != http.StatusBadRequest || !strings.Contains(body, "Ortam Tümü, Production ya da Önizleme olmalı") {
 		t.Errorf("bad target: %d", code)
