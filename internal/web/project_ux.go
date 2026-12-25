@@ -406,6 +406,12 @@ func failureKind(d store.Deployment) string {
 		return false
 	}
 	switch {
+	// First: the database wait and copy errors may end in "deadline exceeded".
+	case has("for the databases:", "veritabanı kopyası"), strings.HasPrefix(e, "add-on "):
+		return "database"
+	// The app, not the build or the plan: it never became ready in time.
+	case has("not ready after"):
+		return "start"
 	case has("deadline exceeded", "timeout", "timed out"):
 		return "timeout"
 	case strings.HasPrefix(e, "databases:"), has("database"):
@@ -420,7 +426,7 @@ func failureKind(d store.Deployment) string {
 		return "fetch"
 	case has("cannot create pods", "quota", "exceeded quota"):
 		return "quota"
-	case has("rollout stalled", "not ready after", "crash", "readiness", "imagepullbackoff"), strings.HasPrefix(e, "deploy:"):
+	case has("rollout stalled", "crash", "readiness", "imagepullbackoff"), strings.HasPrefix(e, "deploy:"):
 		return "start"
 	case has("process"):
 		return "processes"
