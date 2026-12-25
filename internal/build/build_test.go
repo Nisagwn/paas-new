@@ -79,6 +79,22 @@ func TestCheckoutUnknownCommit(t *testing.T) {
 	}
 }
 
+// A commit over the size limit is refused before its files are written.
+func TestCheckoutTooLarge(t *testing.T) {
+	base, first, _ := gitRepo(t, "o/r", map[string]string{"a.txt": strings.Repeat("a", 2<<20)})
+	dir := filepath.Join(t.TempDir(), "src")
+	err := checkout(context.Background(), filepath.Join(base, "o", "r"), first, "", dir, 1<<20, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "exceed 1 MiB") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "a.txt")); !os.IsNotExist(err) {
+		t.Fatal("the files were checked out")
+	}
+	if err := checkout(context.Background(), filepath.Join(base, "o", "r"), first, "", dir, 3<<20, io.Discard); err != nil {
+		t.Fatalf("under the limit: %v", err)
+	}
+}
+
 // fakeEngine records the Spec and what the context dir looked like.
 type fakeEngine struct {
 	spec       Spec

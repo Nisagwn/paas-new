@@ -1,6 +1,7 @@
 package build
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -18,7 +20,18 @@ import (
 //
 // token, if set, is sent as an HTTP Authorization header through git's
 // environment so it never appears in argv, the remote URL or the logs.
+//
+// A commit whose files add up to more than maxCheckout is refused before
+// anything is written: a small pack can unpack to any size.
 func Checkout(ctx context.Context, repoURL, sha, token, dir string, out io.Writer) error {
+	return checkout(ctx, repoURL, sha, token, dir, maxCheckout, out)
+}
+
+// maxCheckout bounds the working tree of a build; checkouts share the control
+// plane's temp volume (4 GiB in infra/k8s/31-control-plane.yaml).
+const maxCheckout = 1 << 30
+
+func checkout(ctx context.Context, repoURL, sha, token, dir string, limit int64, out io.Writer) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -55,6 +68,9 @@ func Checkout(ctx context.Context, repoURL, sha, token, dir string, out io.Write
 	if err := git("fetch", "--depth=1", "--no-tags", "--no-progress", repoURL, sha); err != nil {
 		return err
 	}
+	if err := checkTreeSize(ctx, dir, env, limit); err != nil {
+		return err
+	}
 	if err := git("-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD"); err != nil {
 		return err
 	}
@@ -68,6 +84,46 @@ func Checkout(ctx context.Context, repoURL, sha, token, dir string, out io.Write
 	}
 	// The build context never needs history; leaving .git out keeps it small.
 	return os.RemoveAll(filepath.Join(dir, ".git"))
+}
+
+// checkTreeSize sums the file sizes of the fetched commit.
+func checkTreeSize(ctx context.Context, dir string, env []string, limit int64) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel() // stops git when the limit is passed early
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "ls-tree", "-r", "-l", "FETCH_HEAD")
+	cmd.Env = env
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("git ls-tree: %w", err)
+	}
+	var total int64
+	sc := bufio.NewScanner(stdout)
+	sc.Buffer(nil, 1<<20)
+	for sc.Scan() {
+		// "<mode> <type> <sha> <size>\t<path>"; the size of a submodule is "-".
+		meta, _, _ := strings.Cut(sc.Text(), "\t")
+		if f := strings.Fields(meta); len(f) == 4 {
+			size, _ := strconv.ParseInt(f[3], 10, 64)
+			total += size
+		}
+		if total > limit {
+			cancel()
+			cmd.Wait()
+			return fmt.Errorf("the repository is too large: the files of this commit exceed %d MiB", limit>>20)
+		}
+	}
+	if err := sc.Err(); err != nil {
+		cancel()
+		cmd.Wait()
+		return fmt.Errorf("git ls-tree: %w", err)
+	}
+	if err := cmd.Wait(); err != nil {
+		return fmt.Errorf("git ls-tree: %w", err)
+	}
+	return nil
 }
 
 func lastLine(s string) string {
