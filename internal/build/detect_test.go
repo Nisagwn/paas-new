@@ -134,9 +134,9 @@ func TestDetect(t *testing.T) {
 				"main.py":          "from fastapi import FastAPI\n\napp = FastAPI()\n",
 			},
 			kind: KindPython,
-			want: []string{"FROM python:3.12-slim AS build", "RUN python -m venv /opt/venv",
+			want: []string{"FROM python:3.12 AS build", "RUN python -m venv /opt/venv",
 				"COPY requirements.txt ./", "--mount=type=cache,target=/root/.cache/pip pip install -r requirements.txt",
-				"COPY --from=build /opt/venv /opt/venv", "PATH=/opt/venv/bin:$PATH", "ENV PORT=8080", "USER 1000:1000",
+				"FROM python:3.12-slim\n", "install -y --no-install-recommends libpq5", "COPY --from=build /opt/venv /opt/venv", "PATH=/opt/venv/bin:$PATH", "ENV PORT=8080", "USER 1000:1000",
 				`CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port $PORT"]`},
 			not: []string{"pip install uvicorn"},
 		},
@@ -206,7 +206,7 @@ func TestDetect(t *testing.T) {
 				"Procfile": "web: gunicorn -w 4 wsgi:application\n", "app.py": "app = Flask(__name__)\n",
 			},
 			kind: KindPython,
-			want: []string{"FROM python:3.11-slim AS build", `CMD ["sh", "-c", "gunicorn -w 4 wsgi:application"]`},
+			want: []string{"FROM python:3.11 AS build", `CMD ["sh", "-c", "gunicorn -w 4 wsgi:application"]`},
 			not:  []string{"pip install gunicorn"},
 		},
 
@@ -555,5 +555,66 @@ func startNginx(t *testing.T, site, stage string) (get func(path string) string)
 			return string(b)
 		}
 		return strings.TrimSpace(fmt.Sprint(resp.StatusCode, " ", resp.Header.Get("Location")))
+	}
+}
+
+func TestGoVersionAndAssets(t *testing.T) {
+	for directive, want := range map[string]string{
+		"": "1.27", "go 1.9": "1.27", "go 1.24.0": "1.27", "go 1.27.3": "1.27", "go 1.28": "1.28", "go 2.0": "2.0",
+	} {
+		if got := goVersion([]byte("module x\n\n" + directive + "\n")); got != want {
+			t.Errorf("%q: go %s, want %s", directive, got, want)
+		}
+	}
+	plan, err := Detect(writeTree(t, map[string]string{"go.mod": "module x\n", "main.go": "package main\n",
+		"templates/a.html": "", "migrations/1.sql": "", "static": "a file"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(plan.Dockerfile, "WORKDIR /home/nonroot\nCOPY --from=build /out/app /app\n"+
+		"COPY --from=build /src/templates ./templates\nCOPY --from=build /src/migrations ./migrations\nENV") {
+		t.Errorf("Dockerfile:\n%s", plan.Dockerfile)
+	}
+}
+
+func TestPythonVersion(t *testing.T) {
+	requires := func(spec string) map[string]string {
+		return map[string]string{"pyproject.toml": "[project]\nrequires-python = \"" + spec + "\"\n"}
+	}
+	poetry := func(spec string) map[string]string {
+		return map[string]string{"pyproject.toml": "[tool.poetry.dependencies]\npython = \"" + spec + "\"\n[tool.x]\npython = \"3.8\"\n"}
+	}
+	for _, tt := range []struct {
+		files map[string]string
+		want  string
+	}{
+		{map[string]string{}, "3.12"},
+		{map[string]string{"pyproject.toml": "[tool.x]\npython = \"3.8\"\n"}, "3.12"},
+		{requires(">=3.9"), "3.12"},
+		{requires(">=3.12.4"), "3.12"},
+		{requires(">=3.13"), "3.13"},
+		{requires(">=3.14,<4"), "3.14"},
+		{requires(">=3.10, <3.12"), "3.11"},
+		{requires("<3.11"), "3.10"},
+		{requires("==3.11.*"), "3.11"},
+		{requires("==3.13.2"), "3.13"},
+		{requires("~=3.10"), "3.12"},
+		{requires("~=3.10.2"), "3.10"},
+		{requires(">=3.9,!=3.12.*"), "3.13"},
+		{requires(">=3.9,!=3.12.1"), "3.12"},
+		{poetry("^3.13"), "3.13"},
+		{poetry("~3.11"), "3.11"},
+		{poetry("3.9.* || >=3.14"), "3.14"},
+		{poetry("*"), "3.12"},
+		{map[string]string{"pyproject.toml": "requires-python = \">=3.13\"\n", ".python-version": "3.14.1\n"}, "3.14"},
+	} {
+		if got, err := pythonVersion(writeTree(t, tt.files)); err != nil || got != tt.want {
+			t.Errorf("%v: python %s (%v), want %s", tt.files, got, err, tt.want)
+		}
+	}
+	for _, spec := range []string{"<3", ">=4", "three"} {
+		if v, err := pythonVersion(writeTree(t, requires(spec))); err == nil || !strings.Contains(err.Error(), "pyproject.toml") {
+			t.Errorf("%q: %s, %v", spec, v, err)
+		}
 	}
 }
