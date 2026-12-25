@@ -9,9 +9,11 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"path"
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -246,9 +248,21 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(rec, r)
-		s.Log.Info("http", "method", r.Method, "path", r.URL.Path, "status", rec.status,
+		s.Log.Info("http", "method", r.Method, "path", loggedPath(r.URL.Path), "status", rec.status,
 			"dur_ms", time.Since(start).Milliseconds())
 	})
+}
+
+// loggedPath hides the token of a deploy hook URL: whoever has it can
+// deploy. The path is cleaned first, as the router does, so a misspelled
+// URL ("//api/hooks/...") does not give the token away either.
+func loggedPath(p string) string {
+	const hook = "/hooks/deploy/"
+	if clean := path.Clean("/" + p); strings.Contains(clean, hook) {
+		before, _, _ := strings.Cut(clean, hook)
+		return before + hook + "[redacted]"
+	}
+	return p
 }
 
 // ---- handlers ----
