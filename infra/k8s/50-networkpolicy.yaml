@@ -1,8 +1,9 @@
 # k3s enforces NetworkPolicies (embedded kube-router). Only the control plane
 # may talk to Postgres and to buildkitd; app pods in app-* namespaces cannot.
-# The control plane itself is reached by Traefik (kube-system) and has no
-# ingress policy; that includes the activator port (8081) that sleeping
-# deployments' Services point at. App namespaces get their policy from the
+# The control plane itself is reached only by Traefik (kube-system): the API,
+# the UI and the forward-auth check on 8080, and the activator on 8081, which
+# sleeping deployments' Services point at. The kubelet's probes need no rule:
+# kube-router accepts traffic to a pod from the node it runs on. App namespaces get their policy from the
 # control plane; it admits kube-system and, with scale to zero, the paas
 # control plane pods (activator → woken pod).
 apiVersion: networking.k8s.io/v1
@@ -41,4 +42,25 @@ spec:
               app.kubernetes.io/name: paas
       ports:
         - port: 1234
+          protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: paas
+  namespace: paas
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: paas
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - port: 8080
+          protocol: TCP
+        - port: 8081
           protocol: TCP
