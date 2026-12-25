@@ -114,7 +114,7 @@ func (s *Store) SuspendTeam(ctx context.Context, teamID int64, reason string) (i
 			status = CASE WHEN d.status = 'queued' THEN 'canceled' ELSE d.status END,
 			error = CASE WHEN d.status = 'queued' THEN $2 ELSE d.error END,
 			finished_at = CASE WHEN d.status = 'queued' THEN now() ELSE d.finished_at END,
-			cleaned_at = CASE WHEN d.status = 'queued' THEN now() ELSE d.cleaned_at END,
+			cleaned_at = CASE WHEN d.status = 'queued' AND d.attempts = 0 THEN now() ELSE d.cleaned_at END,
 			cancel_requested_at = COALESCE(d.cancel_requested_at, now())
 		FROM apps a
 		WHERE a.id = d.app_id AND a.team_id = $1 AND d.status IN ('queued', 'building', 'deploying')`,

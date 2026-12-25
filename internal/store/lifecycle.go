@@ -231,10 +231,10 @@ func (s *Store) DeleteBranch(ctx context.Context, appID int64, branch, reason st
 		DELETE FROM aliases WHERE app_id = $1 AND kind = 'preview' AND branch = $2`, appID, branch); err != nil {
 		return bc, err
 	}
-	// Nothing was created for queued ones, so they need no cleanup.
+	// Nothing was created for queued ones that no worker has started yet.
 	if err := count(&bc.Cancelled, `
 		UPDATE deployments SET status = 'retired', retired_at = now(), retire_reason = $3,
-			finished_at = now(), cleaned_at = now()
+			finished_at = now(), cleaned_at = CASE WHEN attempts = 0 THEN now() END
 		WHERE app_id = $1 AND branch = $2 AND status = 'queued' AND target = 'preview'`, appID, branch, reason); err != nil {
 		return bc, err
 	}

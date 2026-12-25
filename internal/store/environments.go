@@ -372,7 +372,8 @@ func (s *Store) CopyDeployment(ctx context.Context, src Deployment, o CopyOption
 // ---- cancellation ----
 
 // CancelDeployment cancels a deployment. A queued one is canceled at once
-// (nothing was created for it); for a building or deploying one the request
+// (nothing was created for it, unless an earlier attempt crashed and left
+// objects for the cleanup); for a building or deploying one the request
 // is recorded and the worker running it stops at its next heartbeat. The
 // returned deployment shows which happened. Finished deployments return
 // ErrFinished.
@@ -396,7 +397,7 @@ func (s *Store) CancelDeployment(ctx context.Context, id int64) (Deployment, err
 	case StatusQueued:
 		_, err = tx.ExecContext(ctx, `
 			UPDATE deployments SET status = 'canceled', error = $2, cancel_requested_at = now(),
-				finished_at = now(), cleaned_at = now()
+				finished_at = now(), cleaned_at = CASE WHEN attempts = 0 THEN now() END
 			WHERE id = $1`, id, CanceledReason)
 	case StatusBuilding, StatusDeploying:
 		_, err = tx.ExecContext(ctx, `
