@@ -214,13 +214,28 @@ func (s *Store) CreateApp(ctx context.Context, name, repo, branch string) (App, 
 //
 // Faz 28: a name stays taken until the deletion of the project that had it
 // has finished (its namespace is gone): ErrAppDeleting, a conflict.
+//
+// Every app shares one level of hostnames: "shop-blog" is the production
+// address of an app of that name and the preview of branch shop of app blog.
+// A name whose address another app already uses, as a preview or as the
+// address of a commit, is a conflict too; OwnAliases covers the reverse.
 func (s *Store) CreateAppInTeam(ctx context.Context, teamID int64, name, repo, branch string) (App, error) {
 	a, err := scanApp(s.db.QueryRowContext(ctx, `
 		INSERT INTO apps (name, repo_full_name, production_branch, team_id)
 		SELECT $1, $2, $3, COALESCE(NULLIF($4, 0), (SELECT id FROM teams WHERE slug = 'default'))
 		WHERE NOT EXISTS (SELECT 1 FROM app_deletions WHERE app_name = $1 AND finished_at IS NULL)
+		  AND NOT EXISTS (SELECT 1 FROM aliases WHERE split_part(hostname, '.', 1) = $1)
+		  AND NOT EXISTS (SELECT 1 FROM apps o WHERE $1 ~ ('^[0-9a-f]{7}(-[0-9]+)?-' || o.name || '$'))
 		RETURNING `+appCols, name, repo, branch, teamID))
 	if errors.Is(err, sql.ErrNoRows) {
+		var deleting bool
+		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM app_deletions
+			WHERE app_name = $1 AND finished_at IS NULL)`, name).Scan(&deleting); err != nil {
+			return a, err
+		}
+		if !deleting {
+			return a, ErrConflict // the address <name>.<domain> belongs to another app
+		}
 		return a, ErrAppDeleting
 	}
 	if isUniqueViolation(err) {
@@ -563,7 +578,7 @@ func (s *Store) MarkReadyWithRollout(ctx context.Context, d Deployment, aliases 
 			INSERT INTO aliases (app_id, hostname, kind, branch, deployment_id) VALUES ($1, $2, $3, $4, $5)
 			ON CONFLICT (hostname) DO UPDATE
 				SET deployment_id = EXCLUDED.deployment_id, updated_at = now()
-				WHERE aliases.deployment_id < EXCLUDED.deployment_id`,
+				WHERE aliases.app_id = EXCLUDED.app_id AND aliases.deployment_id < EXCLUDED.deployment_id`,
 			d.AppID, a.Hostname, a.Kind, a.Branch, d.ID); err != nil {
 			return nil, err
 		}
@@ -577,6 +592,27 @@ func (s *Store) MarkReadyWithRollout(ctx context.Context, d Deployment, aliases 
 func lockProduction(ctx context.Context, tx *sql.Tx, appID int64) error {
 	_, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(727276, $1::int)`, appID)
 	return err
+}
+
+// OwnAliases returns the aliases whose hostname no other app uses, as an
+// alias or as its name (its production address): a branch called "shop" of
+// app "blog" must not take the address of an app called "shop-blog".
+func (s *Store) OwnAliases(ctx context.Context, appID int64, aliases []AliasSpec) (own, taken []AliasSpec, err error) {
+	for _, a := range aliases {
+		var other bool
+		if err := s.db.QueryRowContext(ctx, `
+			SELECT EXISTS (SELECT 1 FROM aliases WHERE hostname = $2 AND app_id <> $1)
+				OR EXISTS (SELECT 1 FROM apps WHERE name = split_part($2, '.', 1) AND id <> $1)`,
+			appID, a.Hostname).Scan(&other); err != nil {
+			return nil, nil, err
+		}
+		if other {
+			taken = append(taken, a)
+		} else {
+			own = append(own, a)
+		}
+	}
+	return own, taken, nil
 }
 
 // ErrPreview is returned by Rollback for a preview deployment.

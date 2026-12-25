@@ -354,7 +354,13 @@ func (w *Worker) run(ctx context.Context, d store.Deployment) error {
 	if err != nil {
 		return err
 	}
-	aliases := Aliases(d, app.ProductionBranch, w.Domain)
+	aliases, taken, err := w.Store.OwnAliases(ctx, d.AppID, Aliases(d, app.ProductionBranch, w.Domain))
+	if err != nil {
+		return err
+	}
+	for _, a := range taken {
+		log("WARNING: %s belongs to another project; branch %s gets no address of its own (rename the branch)", a.Hostname, a.Branch)
+	}
 	// Faz 21: the app's rollout mode may keep the production alias where
 	// it is (canary) or start a guard; see store.MarkReadyWithRollout.
 	ro, err := w.Store.MarkReadyWithRollout(ctx, d, aliases)
