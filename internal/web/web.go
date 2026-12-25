@@ -25,6 +25,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/nisagwn/paas/internal/api"
 	"github.com/nisagwn/paas/internal/appdelete"
@@ -282,7 +283,14 @@ func securityHeaders(next http.Handler) http.Handler {
 // session cookie (browsers) and stores the caller in the request context.
 // Cookie-authenticated POSTs must pass the CSRF check; a bearer header
 // cannot be attached by another site, so it needs none.
-func (s *Server) authed(h http.HandlerFunc) http.Handler {
+func (s *Server) authed(page http.HandlerFunc) http.Handler {
+	h := func(w http.ResponseWriter, r *http.Request) {
+		if !validText(r) {
+			s.errorPage(w, r, http.StatusBadRequest, msgBadText)
+			return
+		}
+		page(w, r)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
 			p, err := s.Auth.Bearer(r.Context(), token)
@@ -323,6 +331,31 @@ func (s *Server) authed(h http.HandlerFunc) http.Handler {
 		}
 		h(w, r.WithContext(auth.WithPrincipal(r.Context(), p)))
 	})
+}
+
+// msgBadText: see validText.
+const msgBadText = "Gönderdiğin metin desteklenmeyen karakterler içeriyor (NUL ya da bozuk UTF-8). Metni düz metin olarak yeniden kopyalayıp tekrar dene."
+
+// validText reports whether the address, query and form of r are text that
+// PostgreSQL can store: valid UTF-8 without NUL. Handlers need not check.
+func validText(r *http.Request) bool {
+	ok := func(s string) bool { return utf8.ValidString(s) && !strings.ContainsRune(s, 0) }
+	// Errors are left to the handlers, which see the missing fields.
+	r.ParseMultipartForm(1 << 20)
+	if !ok(r.URL.Path) {
+		return false
+	}
+	for k, vs := range r.Form {
+		if !ok(k) {
+			return false
+		}
+		for _, v := range vs {
+			if !ok(v) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // ---- rendering ----

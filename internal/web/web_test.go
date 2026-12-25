@@ -205,3 +205,42 @@ func TestPagesAndRollback(t *testing.T) {
 		t.Fatalf("after logout: %d, want the landing page", code)
 	}
 }
+
+// Text PostgreSQL cannot store is a 400 in Turkish everywhere, not a 500.
+func TestBadText(t *testing.T) {
+	f := setupF20(t, nil)
+	csrf := f.owner.csrf("/apps/blog/settings")
+	for _, bad := range []string{"a\x00b", "a\xffb"} {
+		for path, field := range map[string]string{
+			"/apps/blog/env": "value", "/apps/blog/env/bulk": "dotenv", "/apps/blog/domains": "hostname", "/apps/blog/settings": "build_command",
+			"/apps/blog/hooks": "name", "/teams": "name", "/tokens": "name", "/apps/blog/databases": "name", "/teams/web/notifications": "name",
+		} {
+			code, body, _ := f.owner.post(path, url.Values{"csrf": {csrf}, "key": {"A"}, field: {bad}}, "self")
+			if code != http.StatusBadRequest || !strings.Contains(body, "desteklenmeyen karakterler") {
+				t.Errorf("POST %s with %q: %d", path, bad, code)
+			}
+		}
+		for _, path := range []string{"/apps/" + url.PathEscape(bad), "/?q=" + url.QueryEscape(bad), "/teams/" + url.PathEscape(bad)} {
+			if code, body, _ := f.owner.get(path); code != http.StatusBadRequest || !strings.Contains(body, "desteklenmeyen karakterler") {
+				t.Errorf("GET %s: %d", path, code)
+			}
+		}
+	}
+	// Multipart forms and bearer callers take the same check.
+	req, _ := http.NewRequest("POST", f.srv0()+"/apps/blog/domains", strings.NewReader(
+		"--x\r\nContent-Disposition: form-data; name=\"hostname\"\r\n\r\na\x00b\r\n--x--\r\n"))
+	req.Header.Set("Content-Type", "multipart/form-data; boundary=x")
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("multipart: %d", resp.StatusCode)
+	}
+	// Turkish letters, emoji and line breaks are fine.
+	if code, _, _ := f.owner.post("/apps/blog/env", url.Values{"csrf": {csrf}, "key": {"A"}, "value": {"şğı 🚀\n\tx"}}, "self"); code != http.StatusSeeOther {
+		t.Errorf("valid text: %d", code)
+	}
+}
