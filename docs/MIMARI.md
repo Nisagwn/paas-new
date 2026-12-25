@@ -531,6 +531,7 @@ erDiagram
 | 020 | `audit` | `audit_log` (terminal oturumları; tuş vuruşu ve çıktı saklanmaz) |
 | 021 | `app_deletion` | `apps.deleting_at`, `app_deletions`; denetim kaydı uygulamadan uzun yaşar |
 | 022 | `image_retention` | `deployments.image_released_at`: imajı registry'den silinen deploy'lar (redeploy bu imajı yeniden kullanmaz) |
+| 023 | `production_readiness` | `team_deleted_usage`: silinen projelerin plan kullanımı (proje silmek kotayı sıfırlamaz); log saklama süresi için indeks |
 
 **Proje silme** üç tekrar edilebilir adımdır (`internal/appdelete`): (1) tek transaction'da
 `app_deletions` satırı ve `deleting_at`; kuyruktakiler iptal, sürenlere iptal isteği; (2) hiçbir

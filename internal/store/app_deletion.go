@@ -229,6 +229,21 @@ func (s *Store) DeleteAppRows(ctx context.Context, d AppDeletion) error {
 		d.AppID); err != nil {
 		return err
 	}
+	// The team's plan counts deployments and build time by day and month;
+	// deleting a project must not hand them back.
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO team_deleted_usage (team_id, day, deployments, build_seconds)
+		SELECT a.team_id, (d.created_at AT TIME ZONE 'UTC')::date, count(*), COALESCE(sum(d.build_seconds), 0)
+		FROM deployments d JOIN apps a ON a.id = d.app_id
+		WHERE a.id = $1 AND d.created_at > now() - interval '32 days'
+		GROUP BY 1, 2
+		ON CONFLICT (team_id, day) DO UPDATE SET deployments = team_deleted_usage.deployments + EXCLUDED.deployments,
+			build_seconds = team_deleted_usage.build_seconds + EXCLUDED.build_seconds`, d.AppID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM team_deleted_usage WHERE day < now() - interval '62 days'`); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM apps WHERE id = $1`, d.AppID); err != nil {
 		return err
 	}

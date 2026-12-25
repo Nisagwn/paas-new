@@ -240,9 +240,11 @@ func usageCols(team string) string {
 	return `(SELECT count(*) FROM apps ua WHERE ua.team_id = ` + team + ` AND ua.deleting_at IS NULL),
 		(SELECT count(*) FROM app_domains dm JOIN apps ua ON ua.id = dm.app_id WHERE ua.team_id = ` + team + `),
 		(SELECT count(*) FROM addons ad JOIN apps ua ON ua.id = ad.app_id WHERE ua.team_id = ` + team + ` AND ad.status <> 'deleting'),
-		(SELECT count(*) FROM deployments ud JOIN apps ua ON ua.id = ud.app_id WHERE ua.team_id = ` + team + ` AND ud.created_at >= $2),
+		(SELECT count(*) FROM deployments ud JOIN apps ua ON ua.id = ud.app_id WHERE ua.team_id = ` + team + ` AND ud.created_at >= $2)
+			+ (SELECT COALESCE(sum(tu.deployments), 0) FROM team_deleted_usage tu WHERE tu.team_id = ` + team + ` AND tu.day >= ($2::timestamptz AT TIME ZONE 'UTC')::date),
 		(SELECT COALESCE(sum(ud.build_seconds), 0) FROM deployments ud JOIN apps ua ON ua.id = ud.app_id
-			WHERE ua.team_id = ` + team + ` AND ud.created_at >= $1),
+			WHERE ua.team_id = ` + team + ` AND ud.created_at >= $1)
+			+ (SELECT COALESCE(sum(tu.build_seconds), 0) FROM team_deleted_usage tu WHERE tu.team_id = ` + team + ` AND tu.day >= ($1::timestamptz AT TIME ZONE 'UTC')::date),
 		(SELECT count(*) FROM deployments ud JOIN apps ua ON ua.id = ud.app_id
 			WHERE ua.team_id = ` + team + ` AND ud.status IN ('building', 'deploying'))`
 }
