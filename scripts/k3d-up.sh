@@ -52,3 +52,4 @@ echo "ready: registry localhost:$port, apps at http://<host>.localtest.me"
 kubectl apply -f "$(dirname "$0")/../infra/k8s/05-traefik-config.yaml"
 host_ip=$(kubectl -n kube-system get configmap coredns -o jsonpath='{.data.NodeHosts}' | awk '/host.k3d.internal/ {print $1}')
 echo "scale to zero: PAAS_ACTIVATOR_IP=$host_ip PAAS_ACTIVATOR_UPSTREAM=http://127.0.0.1:80"
+echo "deployment protection: PAAS_FORWARD_AUTH_URL=http://$host_ip:8080/_auth/verify"

@@ -173,7 +173,8 @@ Build logu arayüzde akar; hazır olunca `http://hello.localtest.me` (production
 Java, statik site, WebSocket ve worker örnekleri var ([examples/README.md](examples/README.md)).
 
 İsteğe bağlı: `scripts/k3d-up.sh`'in sonunda yazdırdığı `PAAS_ACTIVATOR_IP` ve
-`PAAS_ACTIVATOR_UPSTREAM=http://127.0.0.1:80` sıfıra ölçeklemeyi, `PAAS_FORWARD_AUTH_URL` deploy korumasını açar
+`PAAS_ACTIVATOR_UPSTREAM=http://127.0.0.1:80` sıfıra ölçeklemeyi, yine orada yazan `PAAS_FORWARD_AUTH_URL` deploy
+korumasını açar
 ([KULLANIM.md](docs/KULLANIM.md#sıfıra-ölçekleme-faz-11)). Kümeyi kaldırmak: `scripts/k3d-up.sh down`.
 
 ### GitHub ile giriş ve gerçek repolar
