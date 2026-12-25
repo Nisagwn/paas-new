@@ -85,17 +85,10 @@ type ImportResult struct {
 // githubTimeout bounds each GitHub call of an import.
 const githubTimeout = 15 * time.Second
 
-// ImportApp creates an app from a repository one of p's teams may import
-// and queues the first deployment of its production branch head. Errors
-// are user-facing messages; status is the HTTP status to answer with
-// (500: err is internal and must not be shown).
-func ImportApp(ctx context.Context, st *store.Store, a *auth.Authenticator, gh RepoInspector, log *slog.Logger,
-	p auth.Principal, req ImportRequest) (ImportResult, int, error) {
-	return ImportAppLimited(ctx, st, a, gh, nil, log, p, req)
-}
-
-// ImportAppLimited is ImportApp under the team plans (Faz 23): the team
-// must have room for one more project (else the *plans.LimitError with
+// ImportAppLimited creates an app from a repository one of p's teams may
+// import and queues the first deployment of its production branch head.
+// Errors are user-facing messages; status is the HTTP status to answer with
+// (500: err is internal and must not be shown). The team must have room for one more project (else the *plans.LimitError with
 // its status), and the first deployment is only queued when the plan
 // allows one more (else the app is created with a Warning).
 func ImportAppLimited(ctx context.Context, st *store.Store, a *auth.Authenticator, gh RepoInspector, limits *plans.Guard,

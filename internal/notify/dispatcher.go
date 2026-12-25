@@ -20,7 +20,6 @@ const (
 	DefaultInterval    = 5 * time.Second
 	DefaultBatch       = 20
 	DefaultMaxAttempts = 8
-	DefaultRateLimit   = 30 // per channel and minute
 	DefaultLease       = 2 * time.Minute
 	DefaultRetention   = 30 * 24 * time.Hour
 	// Backoff after the n-th failed attempt: BaseBackoff·2^(n-1), at most MaxBackoff.

@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"errors"
 	"net/http"
 
@@ -45,16 +44,6 @@ func (s *Server) deleter() *appdelete.Service {
 		return s.Deleter
 	}
 	return &appdelete.Service{Store: s.Store, Log: s.Log}
-}
-
-// CanDeleteApp reports whether p may delete an app of team teamID: its
-// owners and platform admins.
-func CanDeleteApp(ctx context.Context, a *auth.Authenticator, p auth.Principal, teamID int64) (bool, error) {
-	if a.PlatformAdmin(p) {
-		return true, nil
-	}
-	role, err := a.TeamRole(ctx, p, teamID)
-	return role == store.RoleOwner, err
 }
 
 // Actor is who a deletion is recorded for.
