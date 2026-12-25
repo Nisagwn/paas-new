@@ -50,8 +50,7 @@ form.c-reply textarea { min-height: 36px; }
 
 {{define "content"}}
 {{$v := .Data}}{{$d := $v.D}}
-<p class="sub" style="margin:0"><a href="/">Projeler</a> / <a href="/apps/{{$d.AppName}}">{{$d.AppName}}</a> /
-  <a class="mono" href="/deployments/{{$d.ID}}">{{short $d.CommitSHA}}</a> /</p>
+{{crumbs "Projeler" "/" $d.AppName (printf "/apps/%s" $d.AppName) (printf "#%d" $d.ID) (printf "/deployments/%d" $d.ID) "İnceleme"}}
 <div class="head" style="align-items:center;margin-bottom:12px">
   <div style="min-width:0">
     <h1>İnceleme <span class="badge s-{{$d.Status}}">{{status $d.Status}}</span></h1>

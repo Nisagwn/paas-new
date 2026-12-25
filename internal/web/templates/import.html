@@ -66,7 +66,7 @@
 
     <div class="field">
       <label for="cfg-name">Proje adı</label>
-      <input id="cfg-name" name="name" value="{{.Name}}" pattern="[a-z][a-z0-9-]{1,30}" required autocomplete="off"
+      <input id="cfg-name" name="name" value="{{.Name}}" pattern="[a-z][a-z0-9\-]{1,30}" required autocomplete="off"
         data-mirror=".host-name" data-mirror-empty="{{.Repo.Name}}" aria-describedby="cfg-name-hint">
       <p id="cfg-name-hint" class="muted small">2–31 karakter: küçük harf, rakam ve '-'. Adresin: <span class="mono">{{$d.Scheme}}://<span class="host-name">{{.Name}}</span>.{{$d.Domain}}</span></p>
     </div>
@@ -185,7 +185,7 @@
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <div class="row">
       <div><label for="name">Proje adı</label>
-        <input id="name" name="name" value="{{$d.Manual.Name}}" placeholder="blog" pattern="[a-z][a-z0-9-]{1,30}" required autocomplete="off"></div>
+        <input id="name" name="name" value="{{$d.Manual.Name}}" placeholder="blog" pattern="[a-z][a-z0-9\-]{1,30}" required autocomplete="off"></div>
       <div><label for="repo">GitHub reposu</label>
         <input id="repo" name="repo" value="{{$d.Manual.Repo}}" placeholder="sahip/repo" required autocomplete="off"></div>
       <div><label for="branch">Production branch'i</label>

@@ -18,7 +18,7 @@
 .hp-meta dd { margin: 2px 0 0; min-width: 0; overflow-wrap: anywhere; }
 .hp-meta .wide { grid-column: 1 / -1; }
 .hp-actions { display: flex; flex-direction: column; gap: 8px; min-width: 220px; }
-.hp-actions .btn, .hp-actions button { width: 100%; text-align: center; }
+.hp-actions .btn, .hp-actions button { width: 100%; text-align: center; justify-content: center; }
 .hp-actions form { margin: 0; }
 .hp-actions .why { font-size: 12px; color: var(--muted); margin: -4px 0 0; text-align: center; }
 .hp-empty { margin-top: 20px; }
@@ -55,7 +55,7 @@
 <section class="card hp" aria-labelledby="prod-h">
   <div class="hp-info">
     <div class="hp-label">
-      <h2 id="prod-h">Production</h2>
+      <h2 id="prod-h" lang="en">Production</h2>
       <a href="/deployments/{{.ID}}"><span class="badge s-{{.Status}}">{{status .Status}}</span></a>
       {{if $o.Health}}<a class="badge h-{{$o.Health}}" href="/apps/{{$a.Name}}/analytics" title="Son 15 dakikadaki 5xx oranına göre; ayrıntılar Analitik'te">{{health $o.Health}}{{if $o.HealthReqs}} · {{num $o.HealthReqs}} istek{{end}}</a>{{end}}
       {{if and (eq .Status "ready") .SleepingSince}}<span class="tag" title="İlk istekte uyanır">Uykuda</span>{{end}}

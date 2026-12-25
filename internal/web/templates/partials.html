@@ -162,7 +162,7 @@
   {{with .Data.EnvFlash}}<div class="flash ok" role="status">{{.}}</div>{{end}}
   {{range .Data.EnvGroups}}
   {{$t := .Target}}
-  <h3 class="group">{{envtarget .Target}} <span class="muted small">· {{len .Vars}} değişken</span></h3>
+  <h3 class="group"{{if eq .Target "production"}} lang="en"{{end}}>{{envtarget .Target}} <span class="muted small" lang="tr">· {{len .Vars}} değişken</span></h3>
   {{with .Vars}}
   <table class="env-table">
     <tbody>

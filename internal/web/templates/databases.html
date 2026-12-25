@@ -189,7 +189,7 @@
           <option value="postgres"{{if eq $f.Kind "postgres"}} selected{{end}}>PostgreSQL 16</option>
           <option value="redis"{{if eq $f.Kind "redis"}} selected{{end}}>Redis 7</option>
         </select></div>
-      <div><label for="db-name">Ad <span class="muted">(boş: db / cache)</span></label><input id="db-name" name="name" value="{{$f.Name}}" maxlength="20" pattern="[a-z]([a-z0-9-]*[a-z0-9])?"></div>
+      <div><label for="db-name">Ad <span class="muted">(boş: db / cache)</span></label><input id="db-name" name="name" value="{{$f.Name}}" maxlength="20" pattern="[a-z]([a-z0-9\-]*[a-z0-9])?"></div>
       <div><label for="db-plan">Boyut</label>
         <select id="db-plan" name="plan">
           {{range $db.Plans}}<option value="{{.ID}}"{{if eq .ID $f.Plan}} selected{{end}}>{{.ID}} · {{.Memory}} bellek · {{.Storage}} disk</option>{{end}}
