@@ -11,7 +11,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/paas ./cmd/paas
 
 # Only the buildctl client; buildkitd itself runs as a separate rootless pod.
-FROM moby/buildkit:v0.20.2 AS buildkit
+FROM moby/buildkit:v0.35.2 AS buildkit
 
 # Not distroless: the builder shells out to git and buildctl.
 FROM alpine:3.24

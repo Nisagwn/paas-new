@@ -137,7 +137,7 @@ yer tutucular Terraform `templatefile()` ile render edilir (bkz. `compute.tf`,
 cloud-init ile node'a yazılır. Aynı dosyalar gün-2 değişiklikleri için `envsubst`
 ile de render edilebilir (aşağıda).
 
-**Rootless BuildKit.** `moby/buildkit:v0.20.2-rootless`, ayrıcalıksız pod olarak
+**Rootless BuildKit.** `moby/buildkit:v0.35.2-rootless`, ayrıcalıksız pod olarak
 (`--oci-worker-no-process-sandbox`, seccomp/AppArmor `Unconfined`) çalışır. Ubuntu
 24.04, AppArmor ile ayrıcalıksız user namespace'leri kısıtladığından bootstrap
 `kernel.apparmor_restrict_unprivileged_userns=0` ayarlar. buildkitd'ye TLS'siz TCP
