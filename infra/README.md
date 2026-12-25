@@ -31,7 +31,8 @@ infra/
     ├── 31-control-plane.yaml   Deployment + Service + IngressRoute (<domain>)
     ├── 40-tls.yaml             ClusterIssuer (Route 53 DNS-01), wildcard Certificate,
     │                           Traefik varsayılan TLSStore, HTTP→HTTPS yönlendirme
-    └── 50-networkpolicy.yaml   Postgres ve buildkitd'ye yalnızca kontrol düzlemi erişir
+    └── 50-networkpolicy.yaml   Postgres ve buildkitd'ye yalnızca kontrol düzlemi,
+                                kontrol düzlemine yalnızca kube-system (Traefik) erişir
 ```
 
 ## Mimari
@@ -142,6 +143,19 @@ ile de render edilebilir (aşağıda).
 24.04, AppArmor ile ayrıcalıksız user namespace'leri kısıtladığından bootstrap
 `kernel.apparmor_restrict_unprivileged_userns=0` ayarlar. buildkitd'ye TLS'siz TCP
 ile bağlanılır; NetworkPolicy yalnızca kontrol düzlemi pod'una izin verir.
+
+### Build izolasyonu
+
+Bütün kiracıların build'leri **tek bir buildkitd'yi** paylaşır; bu güçlü bir izolasyon değildir.
+`--oci-worker-no-process-sandbox` yüzünden build adımları buildkitd ile aynı PID namespace'inde
+çalışır: kötü niyetli bir `RUN` adımı, aynı anda süren başka bir kiracının build'ini ya da buildkitd'yi
+durdurabilir, bir buildkitd ya da çekirdek açığında ötekilerin kaynağına ve önbelleğine ulaşabilir.
+Cache mount'lar uygulama başına tahmin edilemez bir kimlikle ayrılır (`Builder.CacheKey`); bu yalnızca
+önbellek üzerinden karışmayı önler. İşlemci, bellek ve disk de ortaktır.
+
+Bu kurulum birbirine güvenen ekipler içindir. Herkese açık kayıtta (`open-signup`) kiracı başına, daha
+iyisi build başına ayrı bir builder çalıştırın (kısa ömürlü pod ya da VM; tercihen ayrı düğümde ve
+gVisor / Kata gibi bir sandbox içinde).
 
 ## Ön koşullar
 
