@@ -181,7 +181,10 @@ diğer durumda yanıt `202` ve `"mode":"deployment"`'dır.
 
 Bir commit'in ikinci ve sonraki deploy'ları **nesil** (`generation`) numarası alır, adları ve URL'leri
 çakışmaz: ilk deploy `d-<sha7>` / `https://<sha7>-<app>.<domain>`, n'inci kopya `d-<sha7>-<n>` /
-`https://<sha7>-<n>-<app>.<domain>`. Push'lar her zaman 0. nesli bulur, yeniden teslim yine idempotenttir.
+`https://<sha7>-<n>-<app>.<domain>`. Aynı push'un
+yeniden teslimi yeni deploy üretmez. Bilinen bir commit iki durumda yeni bir nesil olarak deploy edilir: bir
+branch'e fast-forward ile ilk kez geldiğinde (ör. önizlemesi olan commit'in `main`'e alınması; o ortamın
+değişkenleriyle) ve branch force-push ile ona geri alındığında.
 
 **Redeploy.** `POST /api/apps/{name}/deployments/{id}/redeploy` bitmiş bir deploy'u aynı commit, branch ve
 ortamla yeniden çalıştırır (`202`). Varsayılan olarak imaj yeniden kullanılır; `{"use_cache": false}`
@@ -1665,7 +1668,7 @@ göre yetkilendirilir (viewer okur, member değiştirir; bkz. [roller](#kullanı
 
 - **Kuyruk olarak Postgres:** Ayrı bir Redis/RabbitMQ yerine `SKIP LOCKED`.
   Daha az parça, işlemsel tutarlılık. Test: 8 worker × 50 iş, her iş tam bir kez alınır.
-- **Değişmez deployment'lar:** `(app_id, commit_sha)` benzersiz. Aynı commit'in
+- **Değişmez deployment'lar:** `(app_id, commit_sha, generation)` benzersiz. Aynı commit'in
   tekrar gelmesi (GitHub yeniden gönderimi) yeni deployment üretmez.
 - **Alias sadece ileri gider:** Eski bir commit'in build'i geç biterse, daha yeni
   bir deployment'ın production'ını ezmez.

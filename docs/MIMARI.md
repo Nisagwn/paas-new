@@ -96,8 +96,9 @@ Yanında üç yardımcı ikili vardır: `paas-cli` (komut satırı istemcisi), `
    PR, preview alias'ını hemen kaldırır.
 2. **Kuyruk.** Plan limitleri (`plans.Guard.CheckDeploy`) geçilirse `EnqueueDeployment`
    `queued` bir satır yazar. `(app_id, commit_sha, generation)` benzersizdir: aynı SHA'nın tekrar
-   teslimatı mevcut satırı döndürür (`200`), yeni iş üretmez. Emekliye ayrılmış ve nesneleri
-   silinmiş bir commit yeniden kuyruğa girer.
+   teslimatı mevcut satırı döndürür (`200`), yeni iş üretmez. Commit bu branch'e ilk kez
+   geliyorsa (`main`'e fast-forward) ya da branch force-push ile ona geri alındıysa yeni bir nesil
+   kuyruğa girer (`201`). Emekliye ayrılmış bir commit de yeniden kuyruğa girer.
 3. **İş alma.** Her worker goroutine'i `ClaimNextFor` ile sıradaki işi alır:
    `FOR UPDATE SKIP LOCKED` aynı işin iki worker'a gitmesini engeller; işlem başındaki
    `pg_advisory_xact_lock` ekip başına eşzamanlı build sınırını yarışsız kılar. Askıya alınmış
