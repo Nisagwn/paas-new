@@ -2,6 +2,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"github.com/nisagwn/paas/internal/appdelete"
 	"github.com/nisagwn/paas/internal/auth"
@@ -713,8 +715,20 @@ func (s *Server) internalError(w http.ResponseWriter, err error) {
 	writeError(w, http.StatusInternalServerError, "internal error")
 }
 
+// nulEscape matches the JSON escape of U+0000 (an even number of backslashes
+// before it: "\\\\u0000" is a backslash and text).
+var nulEscape = regexp.MustCompile(`(^|[^\\])(\\\\)*\\u0000`)
+
 func decodeJSON(r *http.Request, v any) error {
-	dec := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
+	b, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		return errors.New("invalid JSON body: " + err.Error())
+	}
+	// PostgreSQL text can hold neither; without this they end as a 500.
+	if !utf8.Valid(b) || nulEscape.Match(b) {
+		return errors.New("invalid JSON body: text must be valid UTF-8 without NUL characters")
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
 		return errors.New("invalid JSON body: " + err.Error())

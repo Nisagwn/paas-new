@@ -70,7 +70,7 @@ func TestCommentValidation(t *testing.T) {
 	}{
 		{"empty", map[string]any{"body": "  "}, 400, "comment body is required"},
 		{"long", map[string]any{"body": strings.Repeat("ç", store.MaxCommentBody+1)}, 400, "longer than 2000"},
-		{"control", map[string]any{"body": "a\x00b"}, 400, "control characters"},
+		{"control", map[string]any{"body": "a\x01b"}, 400, "control characters"},
 		{"relative path", map[string]any{"body": "x", "path": "pricing"}, 400, "must start with a single"},
 		{"protocol-relative path", map[string]any{"body": "x", "path": "//evil.example"}, 400, "must start with a single"},
 		{"spaces", map[string]any{"body": "x", "path": "/a b"}, 400, "spaces"},
