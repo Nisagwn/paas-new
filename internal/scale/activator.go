@@ -1,7 +1,6 @@
 package scale
 
 import (
-	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -40,13 +39,22 @@ type Activator struct {
 	Upstream string
 	// Timeout bounds waking plus proxying setup. Zero means 2 minutes.
 	Timeout time.Duration
-	Log     *slog.Logger
+	// Limits over all requests together (limits.go); zero values take the
+	// defaults. Requests beyond them get 503 with Retry-After.
+	MaxWaiting  int
+	MaxBuffered int64
+	BodyTimeout time.Duration
+	Log         *slog.Logger
 
+	limits  limits
 	ingress *url.URL
 	proxy   *httputil.ReverseProxy
 }
 
 type targetKey struct{}
+
+// bodyKey carries the request's *heldBody.
+type bodyKey struct{}
 
 // deadlineKey carries the time after which retryTransport stops retrying.
 type deadlineKey struct{}
@@ -74,6 +82,14 @@ func (a *Activator) Init() error {
 		},
 		Transport:     &retryTransport{base: base},
 		FlushInterval: -1, // stream responses (SSE) as they come
+		ModifyResponse: func(resp *http.Response) error {
+			// Answered: the request is not sent again, only the response
+			// (or the upgraded connection) goes on.
+			if b, ok := resp.Request.Context().Value(bodyKey{}).(*heldBody); ok {
+				b.drop()
+			}
+			return nil
+		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			a.Log.Error("activator: proxy", "host", r.Host, "err", err)
 			http.Error(w, "deployment woke up but did not answer", http.StatusBadGateway)
@@ -89,6 +105,12 @@ func (a *Activator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "waking up", http.StatusServiceUnavailable)
 		return
 	}
+	leave, ok := a.limits.wait(a.maxWaiting())
+	if !ok {
+		a.busy(w)
+		return
+	}
+	defer leave()
 	timeout := a.Timeout
 	if timeout <= 0 {
 		timeout = 2 * time.Minute
@@ -111,19 +133,22 @@ func (a *Activator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Hold the body: the request may be sent more than once.
-	var body []byte
-	if r.Body != nil {
-		body, err = io.ReadAll(io.LimitReader(r.Body, MaxBody+1))
-		if err != nil {
-			http.Error(w, "read body", http.StatusBadRequest)
-			return
-		}
-		if len(body) > MaxBody {
-			http.Error(w, "request body too large while the deployment wakes up", http.StatusRequestEntityTooLarge)
-			return
-		}
+	if !wl.Sleeping && !wl.AtActivator {
+		// The ingress controller sends an awake deployment's requests to its
+		// pods, through the protection check. Whoever asks here came by
+		// another way, e.g. an app calling this port directly.
+		a.Log.Debug("activator: deployment is awake, refusing", "host", host, "deployment", wl.Key())
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, "this deployment is not served here", http.StatusServiceUnavailable)
+		return
 	}
+
+	body, err := a.readBody(w, r)
+	if err != nil {
+		a.bodyError(w, err)
+		return
+	}
+	defer body.drop()
 
 	start := time.Now()
 	if err := a.Scaler.Wake(ctx, wl); err != nil {
@@ -151,12 +176,28 @@ func (a *Activator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// request lives as long as the client's: a WebSocket (Upgrade, which
 	// httputil.ReverseProxy tunnels) or an SSE stream that wakes a
 	// deployment must not be cut when the timeout passes.
+	leave()
 	deadline, _ := ctx.Deadline()
-	pctx := context.WithValue(context.WithValue(r.Context(), targetKey{}, target), deadlineKey{}, deadline)
+	pctx, stop := context.WithCancel(r.Context())
+	defer stop()
+	expire := time.AfterFunc(time.Until(deadline), func() {
+		// No retries from here on. An app that still has not taken the body
+		// would keep it in memory for as long as it likes.
+		body.drop()
+		if body.sending() {
+			stop()
+		}
+	})
+	defer expire.Stop()
+	pctx = context.WithValue(pctx, targetKey{}, target)
+	pctx = context.WithValue(pctx, deadlineKey{}, deadline)
+	pctx = context.WithValue(pctx, bodyKey{}, body)
 	out := r.WithContext(pctx)
-	out.Body = io.NopCloser(bytes.NewReader(body))
-	out.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
-	out.ContentLength = int64(len(body))
+	out.Body, out.GetBody = http.NoBody, nil
+	out.ContentLength, out.TransferEncoding = body.size, nil
+	if body.size > 0 {
+		out.GetBody = body.open // retryTransport opens one reader per attempt
+	}
 	a.proxy.ServeHTTP(w, out)
 }
 

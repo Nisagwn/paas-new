@@ -68,6 +68,7 @@ func (c *fakeCluster) Sleep(_ context.Context, ns, name string) error {
 	defer c.mu.Unlock()
 	w := c.ws[ns+"/"+name]
 	w.Sleeping, w.Replicas, w.Available = true, 0, 0
+	w.AtActivator = true // and for a while after the wake
 	c.sleeps++
 	return nil
 }
