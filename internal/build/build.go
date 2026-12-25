@@ -33,6 +33,9 @@ type Builder struct {
 	Platform string
 	// Cache enables a registry layer cache at <registry>/<app>:buildcache.
 	Cache bool
+	// CacheKey is the server secret behind the ids of cache mounts (cacheid.go).
+	// Without it the ids still differ per app, but another tenant can guess them.
+	CacheKey []byte
 	// GitBaseURL is joined with the app's "owner/repo" to get the clone URL,
 	// e.g. "https://github.com". A local directory works too (tests, demos).
 	GitBaseURL string
@@ -111,7 +114,9 @@ func (b *Builder) build(ctx context.Context, d store.Deployment, s store.BuildSe
 	defer os.RemoveAll(work)
 	src := filepath.Join(work, "src")
 
-	out := newLineWriter(func(line string) { log("%s", line) })
+	cache := b.cacheID(d.AppID, d.AppName)
+	// BuildKit prints each step with its mounts; the id stays out of the log.
+	out := newLineWriter(func(line string) { log("%s", strings.ReplaceAll(line, cache, "<app>")) })
 	defer out.Flush()
 
 	// 1. Source
@@ -152,7 +157,7 @@ func (b *Builder) build(ctx context.Context, d store.Deployment, s store.BuildSe
 	if plan.Dockerfile != "" {
 		// Kept outside the build context so it cannot clash with repo files.
 		dockerfile = filepath.Join(work, "paas.Dockerfile")
-		if err := os.WriteFile(dockerfile, []byte(plan.Dockerfile), 0o644); err != nil {
+		if err := os.WriteFile(dockerfile, []byte(withCacheID(plan.Dockerfile, cache)), 0o644); err != nil {
 			return "", "", nil, err
 		}
 		log("==> generated Dockerfile:")
@@ -173,6 +178,10 @@ func (b *Builder) build(ctx context.Context, d store.Deployment, s store.BuildSe
 			"PAAS_COMMIT_SHA": d.CommitSHA,
 			"PAAS_BRANCH":     d.Branch,
 		},
+	}
+	if plan.Dockerfile == "" {
+		// The repository's own Dockerfile keeps its cache ids, under the app's namespace.
+		spec.BuildArgs["BUILDKIT_CACHE_MOUNT_NS"] = cache
 	}
 	if b.Cache {
 		spec.CacheRef = strings.TrimSuffix(b.Registry, "/") + "/" + d.AppName + ":buildcache"
