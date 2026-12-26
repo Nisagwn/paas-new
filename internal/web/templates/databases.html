@@ -190,11 +190,11 @@
           <option value="redis"{{if eq $f.Kind "redis"}} selected{{end}}>Redis 7</option>
         </select></div>
       <div><label for="db-name">Ad <span class="muted">(boş: db / cache)</span></label><input id="db-name" name="name" value="{{$f.Name}}" maxlength="20" pattern="[a-z]([a-z0-9\-]*[a-z0-9])?"></div>
-      <div><label for="db-plan">Boyut</label>
+      <div style="min-width:260px"><label for="db-plan">Boyut</label>
         <select id="db-plan" name="plan">
           {{range $db.Plans}}<option value="{{.ID}}"{{if eq .ID $f.Plan}} selected{{end}}>{{.ID}} · {{.Memory}} bellek · {{.Storage}} disk</option>{{end}}
         </select></div>
-      <div><label for="db-preview">Önizlemeler <span class="muted">(PostgreSQL)</span></label>
+      <div style="min-width:200px"><label for="db-preview">Önizlemeler <span class="muted">(PostgreSQL)</span></label>
         <select id="db-preview" name="preview_mode">
           <option value="copy">Production'ın kopyası</option>
           <option value="empty"{{if eq $f.PreviewMode "empty"}} selected{{end}}>Boş veritabanı</option>
