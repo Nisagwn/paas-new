@@ -1,7 +1,19 @@
 # paas
 
+[![CI](https://github.com/Nisagwn/paas/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Nisagwn/paas/actions/workflows/ci.yml)
+· [English](README.en.md)
+
 Vercel tarzı, Git tabanlı PaaS: repoyu bağla, `git push` yap; her commit kendi HTTPS adresinde çalışan,
 değişmez bir deploy olur. Go ile yazıldı, Kubernetes (k3s) üzerinde çalışır, arayüzü Türkçedir.
+
+![Bir push'un sıradan canlıya geçişi](docs/images/deploy-akisi.gif)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/proje-koyu.png">
+  <img src="docs/images/proje.png" alt="Proje sayfası: canlı sürüm, branch önizlemeleri ve son deploy'lar">
+</picture>
+
+<sub>Görüntüler örnek verilerle, yerel dry-run modunda (build ve deploy taklit) alındı.</sub>
 
 ## Neler yapar
 
@@ -396,6 +408,7 @@ docs/               kullanım kılavuzu, mimari, rapor, ölçümler, arıza sena
 | [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md) | Kuyruk ölçeklenmesi, build süreleri, rollback gecikmesi, sıfıra ölçekleme |
 | [docs/FAILURE-SCENARIOS.md](docs/FAILURE-SCENARIOS.md) | Arıza senaryoları, beklenen davranış ve testleri |
 | [docs/DEMO.md](docs/DEMO.md) | Demo senaryosu |
+| [docs/K3D-DENEME.md](docs/K3D-DENEME.md) | Gerçek yerel kümede uçtan uca deneme listesi |
 | [infra/README.md](infra/README.md) | AWS kurulumu (Terraform, k3s) |
 | [loadtest/README.md](loadtest/README.md) | k6 yük testleri |
 
