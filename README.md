@@ -71,7 +71,7 @@ Ayrıntılı mimari: [docs/MIMARI.md](docs/MIMARI.md)
 
 | Araç | Not |
 |---|---|
-| Go **1.26+** | `go.mod` en az 1.24 ister, ama 1.24 ve 1.25 artık güvenlik yaması almıyor; imaj 1.27 ile derlenir |
+| Go **1.26+** | `go.mod` en az 1.26 ister; imaj 1.27 ile derlenir |
 | Docker Desktop (ya da Docker Engine + Compose v2) | Postgres ve registry için; gerçek build'lerde `docker buildx` |
 | Git | Gerçek build'ler commit'i `git fetch` ile çeker |
 | [k3d](https://k3d.io) 5.x ve `kubectl` | Yalnızca gerçek deploy modu (b) için |
