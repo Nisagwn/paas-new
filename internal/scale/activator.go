@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -73,11 +74,12 @@ func (a *Activator) Init() error {
 	// wildcard for the app hosts, not for the address dialled.
 	base.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec
 	a.proxy = &httputil.ReverseProxy{
-		Director: func(r *http.Request) {
-			t := r.Context().Value(targetKey{}).(*url.URL)
-			r.URL.Scheme, r.URL.Host = t.Scheme, t.Host
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			t := pr.In.Context().Value(targetKey{}).(*url.URL)
+			pr.Out.URL.Scheme, pr.Out.URL.Host = t.Scheme, t.Host
+			keepForwarded(pr)
 			if a.ingress != nil {
-				r.Header.Set(HopHeader, "1")
+				pr.Out.Header.Set(HopHeader, "1")
 			}
 		},
 		Transport:     &retryTransport{base: base},
@@ -96,6 +98,22 @@ func (a *Activator) Init() error {
 		},
 	}
 	return nil
+}
+
+// keepForwarded passes on what ReverseProxy drops before Rewrite: the
+// forwarding headers Traefik set (the client's address, https) and the query
+// as it was sent. SetXForwarded would replace them with this hop's values.
+func keepForwarded(pr *httputil.ProxyRequest) {
+	pr.Out.URL.RawQuery = pr.In.URL.RawQuery
+	for _, h := range []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto"} {
+		if v := pr.In.Header.Values(h); len(v) > 0 {
+			pr.Out.Header[h] = slices.Clone(v)
+		}
+	}
+	if ip, _, err := net.SplitHostPort(pr.In.RemoteAddr); err == nil {
+		hops := append(pr.Out.Header.Values("X-Forwarded-For"), ip)
+		pr.Out.Header.Set("X-Forwarded-For", strings.Join(hops, ", "))
+	}
 }
 
 func (a *Activator) ServeHTTP(w http.ResponseWriter, r *http.Request) {

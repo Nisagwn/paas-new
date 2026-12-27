@@ -1,6 +1,6 @@
 # paas
 
-[![CI](https://github.com/Nisagwn/paas/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Nisagwn/paas/actions/workflows/ci.yml)
+[![CI](https://github.com/Nisagwn/paas-new/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Nisagwn/paas-new/actions/workflows/ci.yml)
 · [Türkçe](README.md)
 
 A small, Git-based platform as a service in the style of Vercel. Connect a repository and `git push`: every commit
@@ -63,7 +63,7 @@ Taken on a laptop; methods and raw data are in [docs/MEASUREMENTS.md](docs/MEASU
 Needs Go 1.26 or later and Docker. No cluster is required in the dry-run mode.
 
 ```bash
-git clone https://github.com/Nisagwn/paas.git && cd paas
+git clone https://github.com/Nisagwn/paas-new.git && cd paas-new
 docker compose up -d postgres
 cp .env.example .env
 go run ./cmd/paas        # http://localhost:8080, sign in with: dev-token-change-me
