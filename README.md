@@ -1,6 +1,6 @@
 # paas
 
-[![CI](https://github.com/Nisagwn/paas/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Nisagwn/paas/actions/workflows/ci.yml)
+[![CI](https://github.com/Nisagwn/paas-new/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Nisagwn/paas-new/actions/workflows/ci.yml)
 · [English](README.en.md)
 
 Vercel tarzı, Git tabanlı PaaS: repoyu bağla, `git push` yap; her commit kendi HTTPS adresinde çalışan,
@@ -82,8 +82,8 @@ Windows'ta komutlar PowerShell'de çalışır; `scripts/*.sh` için **Git Bash**
 ### 1. Repo, veritabanı ve `.env`
 
 ```bash
-git clone https://github.com/Nisagwn/paas.git
-cd paas
+git clone https://github.com/Nisagwn/paas-new.git
+cd paas-new
 docker compose up -d postgres registry     # Postgres :5432, imaj registry'si :5000
 cp .env.example .env                        # PowerShell: Copy-Item .env.example .env
 ```
